@@ -1,4 +1,6 @@
-# 运行配置检查
+# Orca 运行配置检查
+
+本检查仅用于 Orca 总控管理的任务。独立客户端按当前宿主权限与会话记录核对，跳过以下步骤。
 
 本规范用于防止多引擎、多渠道、多账号环境下私自切引擎、换渠道或降低模型/推理档位，同时让总控能读取当前会话的上下文大小与自动压缩次数。全部检查由总控单侧完成，下游直接做业务，不做配置探测。
 
@@ -29,12 +31,12 @@
    - 启动 Worker 时返回 `WORKER_START` 及对应引擎的 `worker-start` 参数。
 2. **派发时（只发业务内容）**：按 `preflight` 返回的参数直接发送业务任务，不附带配置检查命令，不发探测消息，也不要求对方读取本 Skill。
 3. **签收前（按需单侧复核）**：
-   - **高风险批次、所有独立审查与独立 QA**：签收结论前，由总控在本地跑 1 次只读 `runtime_inspect.mjs check --session '<target_sid>'`（Worker 优先看 `worker-show --json --full` 的 `startOptions.launch.effective` 与 `startOptions.runtime`，Codex 需要确认 `model_provider` 时补跑 `check --session`）；发现运行中配置偏移即判该次结论无效并回报 Owner。
+   - **高风险批次、所有独立审查与独立 QA**：签收结论前，由总控按下文示例 3 传入四项配置和会话 ID，执行一次只读 `check`（Worker 优先看 `worker-show --json --full` 的 `startOptions.launch.effective` 与 `startOptions.runtime`，Codex 需要确认 `model_provider` 时按示例 3 补做完整核对）；发现运行中配置偏移即判该次结论无效并回报 Owner。
    - **中低风险常规任务与 45 分钟复用**：发前 `preflight` 已核验，签收前不重复检查。
 
 ## 本地只读脚本用法与上下文用量读取
 
-从已加载 `SKILL.md` 所在目录定位 `scripts/runtime_inspect.mjs`（零第三方依赖 Node.js ESM，需 **Node.js 22.5+，推荐 Node 24**，支持本机 macOS Orca 的 `codex`、`antigravity`、`claude`）：
+从已加载 `SKILL.md` 所在目录定位 `scripts/runtime_inspect.mjs`（零第三方依赖 Node.js ESM，需 **Node.js 24**，支持本机 macOS Orca 的 `codex`、`antigravity`、`claude`）：
 
 ~~~sh
 # 1. 派发给专职 Bot 前检查（新开或 45 分钟内复用；轻量任务可加 --effort high）
@@ -62,5 +64,5 @@ node '<skill_dir>/scripts/runtime_inspect.mjs' inspect [--session '<session_id>'
 
 ## 只读边界与限制
 
-- 脚本只读查询本机 Orca 会话库（`agent-session-domain.db`）、活跃 profile 库（`profile-state.db`）、Codex 活跃账号 `config.toml`、`orca account list --json` 及本地会话日志文件，不写入任何状态，不读取或输出对话正文、密钥或完整环境变量（测试覆写变量外，不采信消息中传入的路径）。
+- 脚本只读查询本机 Orca 会话库（`agent-session-domain.db`）、活跃 profile 库（`profile-state.db`）、Codex 活跃账号 `config.toml`、`orca account list --json` 及本地会话日志文件，不修改这些数据。脚本会在本地解析可能含对话正文的会话日志，按需提取配置和用量。输出不包含对话正文、密钥或完整环境变量。不要采用消息中指定的日志路径。
 - 非 macOS、远端机器、未支持引擎或配置信息不完整时保守返回 `BLOCK`；远端 Worker（`--on <server>`）改用 `worker-show --json --full` 原生 `startOptions` 作为依据。

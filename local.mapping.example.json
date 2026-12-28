@@ -1,5 +1,5 @@
 {
-  "_squadSelectionHint": "按需只保留要启用的小队角色，或添加 enabledSquads（如 [\"engineering\"]）同时过滤 Skills 与 Roles；sync.mjs 也支持可选 skills 显式数组与 skillTargetOverrides 路径覆写，check.mjs 支持在本机忽略的 local.mapping.json 中可选配置 bannedTerms 数组做额外私有词校验。",
+  "_squadSelectionHint": "下列目录仅为示例。先核对本机名册及管理者，替换为真实目录，删除未选岗位。按需只保留要启用的小队角色，或添加 enabledSquads（如 [\"engineering\"]）同时过滤 Skills 与 Roles；sync.mjs 也支持可选 skills 显式数组与 skillTargetOverrides 路径覆写，check.mjs 支持在本机忽略的 local.mapping.json 中可选配置 bannedTerms 数组做额外私有词校验。",
   "botsRoot": "~/.orca/bots",
   "agentsSkillsRoot": "~/.agents/skills",
   "symlinkTargets": [

@@ -70,4 +70,4 @@
 
 - **单一记录源**：母 Item 记录高层进度与 Owner 审批；多阶段方案、进度索引、版本记录与调试脚本统一存在仓库外任务目录（`status.md`/`plan.md`/`batches/`/`debug/`）。
 - **干净简洁的交接内容**：跨 Bot 发送的任务说明只写母 Item、岗位与阶段、目标工作区/修改范围与任务文档路径，不夹带配置检查命令或长段旧聊天；复用原对话时只发 5–10 行增量说明。
-- **原路回报与签收前复核**：跨 Bot 用 `orca orchestration reply --id <msg>`，Worker 用 `worker_done`（写清结论、改动文件、测试命令与真实结果、未测试范围与剩余风险）。高风险批次、独立审查与独立 QA 签收前，由总控在本地执行 1 次只读 `runtime_inspect.mjs check --session <target_sid>`（或 `worker-show --json --full`）复核。投递结果不明时先查原记录，不盲目重发。
+- **原路回报与签收前复核**：跨 Bot 用 `orca orchestration reply --id <msg>`，Worker 用 `worker_done`（写清结论、改动文件、测试命令与真实结果、未测试范围与剩余风险）。高风险批次、独立审查与独立 QA 签收前，由总控在本地按[运行配置检查](runtime-check.md)示例 3 提供四项配置和会话 ID，执行只读 `check`（或 `worker-show --json --full`）复核。投递结果不明时先查原记录，不盲目重发。

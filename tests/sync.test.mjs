@@ -10,6 +10,7 @@ import process from 'node:process';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { orcaSoul } from '../scripts/definitions.mjs';
 import {
   collectPairs,
   renderSoul,
@@ -45,7 +46,7 @@ describe('scripts/sync.mjs', () => {
   let tmpRoot;
 
   beforeEach(() => {
-    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-squad-sync-test-'));
+    tmpRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'orca-squad-sync-test-')));
   });
 
   afterEach(() => {
@@ -150,7 +151,7 @@ describe('scripts/sync.mjs', () => {
     ]);
   });
 
-  it('rejects empty or invalid mapping.enabledSquads and ignores whitespace-only role dirs consistently', () => {
+  it('rejects invalid selections and checks each supplied role before filtering', () => {
     const emptyEnabled = {
       ...basePaths('empty-enabled'),
       enabledSquads: [],
@@ -165,19 +166,192 @@ describe('scripts/sync.mjs', () => {
       /Unknown squad/,
     );
 
-    // Whitespace-only dir must be skipped consistently in squad derivation and role collection
-    const wsMapping = {
-      ...basePaths('ws-dir'),
-      roles: {
-        coordinator: { dir: '  bot  ', name: 'Tony桑' },
-        'godot-producer': { dir: '   ', name: 'Kojima桑' },
-      },
+    const roles = { coordinator: { dir: '  bot  ' }, 'godot-producer': { dir: ' ' } };
+    for (const cfg of [{ roles }, { roles, enabledSquads: ['engineering'] }]) {
+      assert.throws(() => collectPairs(MANIFEST, cfg), /Invalid Bot directory/);
+    }
+    const pairs = collectPairs(MANIFEST, { roles: { coordinator: roles.coordinator }, skills: [] });
+    assert.ok(pairs.some(p => p.label === 'role:coordinator/SOUL.md -> bot/SOUL.md'));
+  });
+
+  it('refuses malformed paths and overrides instead of defaulting or silently skipping a role', () => {
+    for (const bad of [
+      { agentsSkillRoot: 'elsewhere' }, { enabledSquad: ['engineering'] }, { mirrorTarget: ['/skip'] },
+      { agentsSkillsRoot: [] }, { agentsSkillsRoot: '' }, { botsRoot: {} }, { botsRoot: null },
+      { symlinkTargets: [null] }, { mirrorTargets: 'old' }, { symlinkTargets: [' '] },
+      { skillTargetOverrides: { 'godot-qaa': 'wrong' } }, { skillTargetOverrides: { 'godot-qa': '' } },
+      { roles: { coordinator: { dir: [] } }, enabledSquads: ['engineering'] },
+      { roles: { coordinator: { dir: 'one' }, architect: { dir: null } } },
+    ]) assert.throws(() => collectPairs(MANIFEST, { skills: ['godot-qa'], ...bad }), /Invalid|Unknown/);
+  });
+
+  function sandboxSync(name) {
+    const dir = path.join(tmpRoot, name);
+    for (const item of ['scripts', 'skills', 'squad.manifest.json', 'roles', 'hosts', 'workflows', 'COORDINATION.md']) {
+      fs.cpSync(path.join(ROOT, item), path.join(dir, item), { recursive: true });
+    }
+    const root = path.join(tmpRoot, 'personal');
+    const skill = path.join(root, 'godot-qa');
+    fs.mkdirSync(skill, { recursive: true });
+    const config = { skills: ['godot-qa'], agentsSkillsRoot: root };
+    const run = (args, mapping = config, preload) => {
+      fs.writeFileSync(path.join(dir, 'local.mapping.json'), JSON.stringify(mapping));
+      const argv = preload ? ['--require', preload] : [];
+      return spawnSync(process.execPath, [...argv, 'scripts/sync.mjs', ...args],
+        { cwd: dir, encoding: 'utf8', env: { ...process.env, HOME: tmpRoot } });
     };
-    assert.deepEqual([...resolveActiveSquads(MANIFEST, wsMapping)], ['engineering']);
-    const wsPairs = collectPairs(MANIFEST, wsMapping);
-    assert.deepEqual(skillNamesFromPairs(wsPairs), ['knowledge-retrospective', 'squad-orchestration']);
-    assert.deepEqual(roleSlugsFromPairs(wsPairs), ['coordinator']);
-    assert.ok(wsPairs.some((p) => p.label === 'role:coordinator/SOUL.md -> bot/SOUL.md'));
+    return { dir, root, skill, config, run };
+  }
+
+  it('never substitutes the default mapping for an explicit blank path or misspelled key', () => {
+    const { run, skill } = sandboxSync('no-default');
+    for (const path of ['', '  ']) {
+      assert.equal(run(['apply', '--mapping', path]).status, 1);
+    }
+    assert.equal(run(['apply'], { agentsSkillRoot: 'unused', skills: ['godot-qa'] }).status, 1);
+    assert.deepEqual(fs.readdirSync(skill), []);
+    assert.ok(!fs.existsSync(path.join(tmpRoot, '.agents')));
+  });
+
+  it('diff and apply agree on the owner execute bit', () => {
+    const { run, root, config } = sandboxSync('mode');
+    const selected = { ...config, skills: ['squad-orchestration'] };
+    assert.equal(run(['apply'], selected).status, 0);
+    const file = path.join(root, 'squad-orchestration/scripts/runtime_inspect.mjs');
+    for (const mode of [0o641, 0o600]) {
+      fs.chmodSync(file, mode);
+      const diff = run(['diff'], selected);
+      assert.equal(diff.status, 1);
+      assert.ok(diff.stdout.includes(`expected 0${(mode | 0o100).toString(8)}`));
+      assert.equal(run(['apply'], selected).status, 0);
+      assert.equal(fs.statSync(file).mode & 0o777, mode | 0o100);
+      assert.equal(run(['diff'], selected).status, 0);
+    }
+  });
+
+  it('stops before changing a marked copy or distributing an extra file', () => {
+    const { dir, root, skill, config, run } = sandboxSync('owner');
+    const marker = path.join(skill, '.magpie-library');
+    fs.writeFileSync(marker, 'owned');
+    for (const mapping of [
+      { ...config, skills: ['godot-ui-techart', 'godot-qa'] },
+      { ...config, skillTargetOverrides: { 'godot-qa': skill } },
+    ]) {
+      for (const flags of [[], ['--dry-run']]) {
+        const result = run(['apply', ...flags], mapping);
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /Magpie/);
+        assert.deepEqual(fs.readdirSync(root), ['godot-qa']);
+        assert.deepEqual(fs.readdirSync(skill), ['.magpie-library']);
+      }
+    }
+    fs.unlinkSync(marker);
+    fs.writeFileSync(path.join(dir, 'skills/godot-qa/local-note.md'), 'unlisted');
+    assert.equal(run(['apply']).status, 1);
+    assert.deepEqual(fs.readdirSync(skill), []);
+  });
+
+  it('does not print an unrelated file or follow an untrusted directory in diff and export', () => {
+    const { root, skill, config, run } = sandboxSync('read');
+    const other = path.join(tmpRoot, 'other');
+    fs.mkdirSync(other);
+    const note = path.join(other, 'SKILL.md');
+    fs.writeFileSync(note, 'unrelated-note');
+    fs.symlinkSync(note, path.join(skill, 'SKILL.md'));
+    for (const parent of [false, true]) {
+      if (parent) {
+        fs.unlinkSync(path.join(skill, 'SKILL.md'));
+        fs.rmdirSync(skill);
+        fs.symlinkSync(other, path.join(root, 'godot-qa'), 'dir');
+      }
+      for (const action of ['diff', 'export']) {
+        const result = run([action], { ...config, symlinkTargets: [path.join(tmpRoot, 'links')] });
+        assert.ok(!result.stdout.includes(other));
+        assert.equal(result.status, 1);
+        assert.doesNotMatch(result.stdout + result.stderr, /unrelated-note/);
+        assert.match(result.stdout + result.stderr, /redirected path/);
+      }
+    }
+  });
+
+  it('preflights all writes and preserves existing access bits', () => {
+    const { skill, run } = sandboxSync('permissions');
+    const body = path.join(skill, 'SKILL.md');
+    const ref = path.join(skill, 'references/qa-acceptance-template.md');
+    fs.mkdirSync(path.dirname(ref));
+    fs.writeFileSync(body, 'old', { mode: 0o600 });
+    fs.writeFileSync(ref, 'old');
+    fs.chmodSync(ref, 0o444);
+    for (const flags of [[], ['--dry-run']]) {
+      assert.equal(run(['apply', ...flags]).status, 1);
+      assert.equal(fs.readFileSync(body, 'utf8'), 'old');
+    }
+    fs.chmodSync(ref, 0o600);
+    const applied = run(['apply']);
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.equal(fs.statSync(body).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(ref).mode & 0o777, 0o600);
+  });
+
+  it('undoes completed writes and links after a later failure, leaving intervening edits alone', () => {
+    const { dir, skill, config, run } = sandboxSync('rollback');
+    const body = path.join(skill, 'SKILL.md');
+    fs.writeFileSync(body, 'old', { mode: 0o600 });
+    const links = ['first', 'last'].map(k => path.join(tmpRoot, k));
+    const injection = path.join(dir, 'fault.cjs');
+    for (const changed of [false, true]) {
+      fs.writeFileSync(injection, `const fs = require('node:fs');
+const link = fs.symlinkSync;
+fs.symlinkSync = (target, dest) => {
+  if (dest.includes('/last/')) {
+    if (${changed}) fs.writeFileSync(${JSON.stringify(body)}, 'later edit');
+    throw Error('test failure');
+  }
+  return link(target, dest);
+};`);
+      const result = run(['apply'], { ...config, symlinkTargets: links }, injection);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /test failure/);
+      assert.match(result.stderr + result.stdout, /Backup/);
+      assert.equal(fs.readFileSync(body, 'utf8'), changed ? 'later edit' : 'old');
+      assert.equal(fs.statSync(body).mode & 0o777, 0o600);
+      assert.deepEqual(fs.readdirSync(skill), ['SKILL.md']);
+      for (const link of links) assert.ok(!fs.existsSync(link));
+      if (changed) assert.match(result.stderr, /preserved/i);
+    }
+  });
+
+  it('never expands a role typo, blank mapping or cross-team skill into an Orca install', () => {
+    const eng = { coordinator: { dir: 'lead' } };
+    const typo = { 'qa-enginer': { dir: 'qa' } };
+    for (const mapping of [
+      { roles: typo }, { roles: { ...eng, ...typo } },
+      { roles: { coordinator: { dir: '   ' } } },
+      { roles: typo, enabledSquads: ['engineering'] },
+      { roles: eng, skills: ['godot-qa'] },
+      { enabledSquads: ['engineering'], skills: ['squad-orchestration', 'godot-qa'] },
+    ]) {
+      assert.throws(() => collectPairs(MANIFEST, mapping), /Unknown role|Invalid Bot directory|outside selected/);
+    }
+    const skills = resolveTargetSkills(MANIFEST, { roles: eng, skills: ['knowledge-retrospective'] });
+    assert.deepEqual(skills.map(sk => sk.name), ['knowledge-retrospective']);
+    assert.deepEqual(resolveTargetSkills(MANIFEST, { roles: eng, skills: [] }), []);
+  });
+
+  it('requires a selection before sync and still allows a skills-only mapping', () => {
+    const file = path.join(tmpRoot, 'empty.json');
+    const paths = basePaths();
+    for (const mapping of [{}, { roles: {} }, { roles: null }]) {
+      assert.throws(() => resolveTargetSkills(MANIFEST, mapping), /No selection|Invalid roles/);
+      fs.writeFileSync(file, JSON.stringify({ ...paths, ...mapping }));
+      const run = spawnSync(process.execPath, [SYNC_SCRIPT, 'apply', '--mapping', file], { encoding: 'utf8' });
+      assert.equal(run.status, 1);
+      assert.match(run.stderr, /No selection|Invalid roles/);
+      assert.ok(!fs.existsSync(paths.agentsSkillsRoot));
+    }
+    const pairs = collectPairs(MANIFEST, { ...paths, roles: {}, skills: ['godot-qa'] });
+    assert.deepEqual(skillNamesFromPairs(pairs), ['godot-qa']);
+    assert.deepEqual(roleSlugsFromPairs(pairs), []);
   });
 
   it('supports explicit mapping.skills override and rejects unknown skills', () => {
@@ -200,28 +374,131 @@ describe('scripts/sync.mjs', () => {
     );
   });
 
-  it('round-trips renderSoul and unrenderSoul for custom names, TECH_SKILL_SLOT, and Godot roles', () => {
-    const pmSoul = fs.readFileSync(path.join(ROOT, 'roles/product-manager/SOUL.md'), 'utf8');
+  it('round-trips renderSoul and unrenderSoul for custom names, local techSkill, and Godot roles', () => {
+    const pmSoul = orcaSoul(MANIFEST, MANIFEST.roles.find(r => r.slug === 'product-manager'));
     const pmCfg = { name: 'PM Lead', techSkill: 'custom-prd' };
     const renderedPm = renderSoul(pmSoul, '产品经理', pmCfg);
     assert.ok(renderedPm.startsWith('# PM Lead\n'));
-    assert.ok(renderedPm.includes('按需加载 `custom-prd`，'));
+    assert.ok(renderedPm.includes('custom-prd'));
     assert.equal(unrenderSoul(renderedPm, '产品经理', pmCfg), pmSoul);
 
-    const feSoul = fs.readFileSync(path.join(ROOT, 'roles/frontend-engineer/SOUL.md'), 'utf8');
+    const feSoul = orcaSoul(MANIFEST, MANIFEST.roles.find(r => r.slug === 'frontend-engineer'));
     const feCfg = { name: '前端工程师', techSkill: 'custom-fe' };
     const renderedFe = renderSoul(feSoul, '前端工程师', feCfg);
-    assert.ok(renderedFe.includes('按需加载 `custom-fe` 及项目对应技术栈 Skill'));
+    assert.ok(renderedFe.includes('custom-fe'));
     assert.equal(unrenderSoul(renderedFe, '前端工程师', feCfg), feSoul);
 
-    const prodSoul = fs.readFileSync(path.join(ROOT, 'roles/godot-producer/SOUL.md'), 'utf8');
+    const prodSoul = orcaSoul(MANIFEST, MANIFEST.roles.find(r => r.slug === 'godot-producer'));
     const prodCfg = { name: '游戏制作人' };
     const renderedProd = renderSoul(prodSoul, 'Kojima桑', prodCfg);
     assert.ok(renderedProd.startsWith('# 游戏制作人\n'));
     assert.equal(unrenderSoul(renderedProd, 'Kojima桑', prodCfg), prodSoul);
   });
 
-  it('handles skillTargetOverrides with mirrorTargets, symlinkTargets, and CLI apply/diff/export', () => {
+  it('exports a read-only proposal even when all old headings survive', () => {
+    const root = path.join(tmpRoot, 'export');
+    const skill = path.join(root, 'skills/godot-qa/SKILL.md');
+    const live = path.join(tmpRoot, 'live/godot-qa/SKILL.md');
+    const before = '---\nname: godot-qa\ndescription: Example\n---\n## 方案评审\nKeep the contract.\n[check](references/qa-acceptance-template.md)\n';
+    for (const folder of [path.dirname(skill), path.dirname(live), path.join(root, 'scripts')]) {
+      fs.mkdirSync(folder, { recursive: true });
+    }
+    fs.copyFileSync(SYNC_SCRIPT, path.join(root, 'scripts/sync.mjs'));
+    fs.copyFileSync(path.join(ROOT, 'scripts/definitions.mjs'), path.join(root, 'scripts/definitions.mjs'));
+    fs.writeFileSync(path.join(root, 'squad.manifest.json'), JSON.stringify(MANIFEST));
+    fs.writeFileSync(path.join(root, 'local.mapping.json'), JSON.stringify({
+      agentsSkillsRoot: path.join(tmpRoot, 'live'), skills: ['godot-qa'],
+    }));
+    fs.cpSync(path.join(ROOT, 'skills/godot-qa'), path.dirname(skill), { recursive: true });
+    fs.writeFileSync(skill, before);
+    for (const text of ['## 方案评审\nLost.\n', 'Old copy.\n']) {
+      fs.writeFileSync(live, text);
+      for (const flags of [[], ['--dry-run']]) {
+        const result = spawnSync(process.execPath, ['scripts/sync.mjs', 'export', ...flags],
+          { cwd: root, encoding: 'utf8' });
+        assert.equal(fs.readFileSync(skill, 'utf8'), before);
+        assert.equal(result.status, 1);
+        assert.match(result.stdout, /-Keep the contract\./);
+        assert.match(result.stdout, /\+(Lost|Old copy)\./);
+      }
+    }
+  });
+
+  it('a Bot with unchanged headings and lost duties can only propose changes', () => {
+    const root = path.join(tmpRoot, 'bot-export');
+    const slug = 'coordinator';
+    const source = path.join(root, 'roles', slug, 'SOUL.md');
+    const bot = path.join(tmpRoot, 'live', 'lead', 'SOUL.md');
+    const mapping = { botsRoot: path.join(tmpRoot, 'live'), skills: [], roles: { [slug]: { dir: 'lead' } } };
+    for (const f of ['scripts/sync.mjs', 'scripts/definitions.mjs', 'squad.manifest.json',
+      'COORDINATION.md', 'hosts/orca/engineering.md', 'workflows/engineering.md', 'roles/coordinator/SOUL.md']) {
+      fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, f), path.join(root, f));
+    }
+    fs.mkdirSync(path.dirname(bot), { recursive: true });
+    fs.writeFileSync(path.join(root, 'local.mapping.json'), JSON.stringify(mapping));
+    const original = fs.readFileSync(source, 'utf8');
+    const full = orcaSoul(MANIFEST, MANIFEST.roles.find(r => r.slug === slug));
+    const stale = full.replace('写入范围互不重叠', '旧版本条件');
+    assert.notEqual(stale, full);
+    fs.writeFileSync(bot, stale);
+    const run = spawnSync(process.execPath, ['scripts/sync.mjs', 'export'], { cwd: root, encoding: 'utf8' });
+    assert.equal(run.status, 1);
+    assert.match(run.stdout, /旧版本条件/);
+    assert.equal(fs.readFileSync(source, 'utf8'), original);
+    assert.equal(fs.readFileSync(bot, 'utf8'), stale);
+  });
+
+  it('keeps maintenance and native-only skills out of all Orca sync sets', () => {
+    const name = 'agent-squad-maintenance';
+    const m = structuredClone(MANIFEST);
+    m.skills.push({ name: 'new-method', squads: ['engineering'] });
+    assert.ok(m.skills.some(sk => sk.name === name && sk.scope === 'maintenance'));
+    const enabledSquads = m.squads.filter(s => s.orcaProfile).map(s => s.id);
+    for (const sk of [name, 'new-method']) {
+      assert.ok(!resolveTargetSkills(m, { enabledSquads }).some(s => s.name === sk));
+      assert.throws(() => resolveTargetSkills(m, { skills: [sk] }), /Unknown skill/);
+    }
+  });
+
+  it('rejects external, linked and occupied targets before writing any safe member', () => {
+    const paths = basePaths('protected');
+    const map = path.join(tmpRoot, 'local.json');
+    const third = path.join(tmpRoot, '.config/magpie/library/skills');
+    const existing = path.join(third, 'godot-qa');
+    const file = path.join(existing, 'SKILL.md');
+    fs.mkdirSync(existing, { recursive: true });
+    fs.writeFileSync(file, 'personal edits');
+    const alias = path.join(tmpRoot, 'linked');
+    fs.symlinkSync(existing, alias, 'dir');
+    const links = path.join(tmpRoot, 'links');
+    fs.mkdirSync(links);
+    const owned = path.join(links, 'godot-qa');
+    fs.writeFileSync(owned, 'keep');
+    const run = (...flags) => spawnSync(process.execPath, [SYNC_SCRIPT, 'apply', '--mapping', map, ...flags],
+      { cwd: ROOT, encoding: 'utf8' });
+    for (const config of [
+      { mirrorTargets: [third] },
+      { mirrorTargets: [path.join(tmpRoot, 'old-mirror')] },
+      { skillTargetOverrides: { 'godot-qa': existing } },
+      { skillTargetOverrides: { 'godot-qa': alias } },
+      { symlinkTargets: [links] },
+      { symlinkTargets: [paths.agentsSkillsRoot] },
+      { symlinkTargets: [third] },
+    ]) {
+      fs.writeFileSync(map, JSON.stringify({ ...paths, skills: ['godot-ui-techart', 'godot-qa'], ...config }));
+      for (const args of [['--dry-run'], []]) {
+        const result = run(...args);
+        assert.equal(result.status, 1, result.stdout);
+        assert.match(result.stderr, /Apply stopped/);
+        assert.equal(fs.readFileSync(file, 'utf8'), 'personal edits');
+        assert.equal(fs.readFileSync(owned, 'utf8'), 'keep');
+        assert.ok(!fs.existsSync(paths.agentsSkillsRoot));
+      }
+    }
+  });
+
+  it('handles skillTargetOverrides with symlinkTargets, and CLI apply/diff/export', () => {
     const envDir = path.join(tmpRoot, 'cli-dual');
     const customProtoDir = path.join(envDir, 'custom-godot/godot-squad-protocol');
     const mapPath = path.join(envDir, 'mapping.json');
@@ -231,7 +508,6 @@ describe('scripts/sync.mjs', () => {
       JSON.stringify({
         botsRoot: path.join(envDir, 'bots'),
         agentsSkillsRoot: path.join(envDir, 'skills'),
-        mirrorTargets: [path.join(envDir, 'mirror/skills')],
         symlinkTargets: [path.join(envDir, 'claude-skills')],
         skillTargetOverrides: {
           'godot-squad-protocol': customProtoDir,
@@ -244,7 +520,8 @@ describe('scripts/sync.mjs', () => {
       }, null, 2),
     );
 
-    const run = (args) => spawnSync(process.execPath, [SYNC_SCRIPT, ...args], { cwd: ROOT, encoding: 'utf8' });
+    const { dir } = sandboxSync('dual-source');
+    const run = args => spawnSync(process.execPath, ['scripts/sync.mjs', ...args], { cwd: dir, encoding: 'utf8' });
 
     const diffBefore = run(['diff', '--mapping', mapPath]);
     assert.equal(diffBefore.status, 1);
@@ -268,10 +545,6 @@ describe('scripts/sync.mjs', () => {
     ]);
     assert.ok(fs.existsSync(path.join(customProtoDir, 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(customProtoDir, 'references/godot-gates.md')));
-
-    // Overridden skill must NOT duplicate into mirrorTargets
-    assert.ok(!fs.existsSync(path.join(envDir, 'mirror/skills/godot-squad-protocol')));
-    assert.equal(fs.readdirSync(path.join(envDir, 'mirror/skills')).length, 7);
 
     // Symlink target has all 8 symlinks, with overridden skill pointing to customProtoDir
     assert.equal(fs.readdirSync(path.join(envDir, 'claude-skills')).length, 8);

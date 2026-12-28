@@ -1,9 +1,13 @@
 ---
 name: godot-ui-techart
-description: "Godot 4.x UI/HUD、多分辨率适配、GDShader、动画粒子打击感与占位优先资产管线实现（UI & Tech Art）。当需要开发界面组件、主题与焦点导航、编写着色器/粒子/相机反馈、接入 2D/3D/音频资产并做 macOS 离屏视觉自检时使用。不用于修改核心玩法判定、存档逻辑或越权改写 project.godot。"
+description: Godot 4.x 界面方案评审和表现实现。用于分析焦点导航、手柄输入、界面切换和无障碍问题，也用于实现 HUD、主题、着色器、动画和视觉自检。
 ---
 
-# Godot UI、表现与技术美术实现
+# Godot 界面评审与表现实现
+
+**仅做方案时**　先读[UI 与表现自查清单](references/ui-techart-checklist.md)的方案部分。按现有证据区分假设，给出可以推翻假设的观察和验证步骤。未提供的节点、版本、设备或项目约定都标为未知。到此交付，不修改文件、不运行游戏。
+
+**获准实施后**
 
 先核实已对齐方案、仓库 `AGENTS.md`、视觉规范（`art_bible.md`）与授权写集，再实施。表现层只读消费 `EventBus` 信号与 `Resource` 数据，**不越权改写核心玩法判定、物理规则或 `project.godot`**。交付前按[UI 与表现自查清单](references/ui-techart-checklist.md)核对。
 

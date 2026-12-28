@@ -14,8 +14,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MANIFEST = path.join(ROOT, 'squad.manifest.json');
+import { ROOT, loadManifest, skillFiles, job, orcaSoul, coordination } from './definitions.mjs';
 const EXAMPLE_MAPPING = path.join(ROOT, 'local.mapping.example.json');
 const LOCAL_MAPPING = path.join(ROOT, 'local.mapping.json');
 
@@ -44,7 +43,7 @@ const FORBIDDEN_ABS_HOME_PATTERNS = [
 ];
 
 const TILDE_PATH_RE = /~\/[A-Za-z0-9._-]+(?:\/[^\s"'`<>()[\],;:（）「」【】、，；：]*)?/g;
-const ALLOWED_TILDE_PREFIX_RE = /^~\/(?:\.orca|\.agents|\.claude|\.codex|\.config)(?:\/|$)/;
+const ALLOWED_TILDE_PREFIX_RE = /^~\/(?:\.orca|\.agents|\.claude|\.codex|\.config|\.gemini)(?:\/|$)/;
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/gi;
 const ALLOWED_EMAIL_DOMAINS = new Set([
@@ -60,7 +59,7 @@ const MD_LINK_RE = /\]\(([^)]+)\)/g;
 
 const ALLOWED_ROLE_FILES = new Set([
   'SOUL.md',
-  'role.json',
+  'implementation.md',
   'memory/engineering-principles.md',
 ]);
 const ALLOWED_ROLE_DIRS = new Set(['memory']);
@@ -108,11 +107,6 @@ function walkAll(dir, { skipNames = new Set() } = {}) {
 
 function toPosix(relPath) {
   return relPath.split(path.sep).join('/');
-}
-
-function lineCount(text) {
-  if (!text) return 0;
-  return text.replace(/\r?\n$/, '').split(/\r?\n/).length;
 }
 
 export function loadExtraBannedTerms({ localMappingPath = LOCAL_MAPPING, env = process.env } = {}) {
@@ -231,50 +225,14 @@ function isInside(parentDir, childPath) {
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
-function checkSquads(manifest) {
-  assert.equal(manifest.schemaVersion, 2, `Expected schemaVersion 2, got ${manifest.schemaVersion}`);
-  const squads = manifest.squads;
-  assert.ok(Array.isArray(squads) && squads.length >= 1, 'Manifest must declare at least one squad');
-  const validSquadIds = new Set();
-  for (const sq of squads) {
-    assert.ok(typeof sq.id === 'string' && sq.id.length > 0, 'Squad missing valid id');
-    assert.ok(!validSquadIds.has(sq.id), `Duplicate squad id: ${sq.id}`);
-    assert.ok(typeof sq.name === 'string' && sq.name.length > 0, `Squad ${sq.id} missing name`);
-    assert.ok(typeof sq.coordinator === 'string' && sq.coordinator.length > 0, `Squad ${sq.id} missing coordinator slug`);
-    validSquadIds.add(sq.id);
-  }
-  return validSquadIds;
-}
-
-function checkSkills(manifest, validSquadIds) {
-  const skills = manifest.skills;
-  assert.ok(Array.isArray(skills) && skills.length >= 1, 'Manifest must list at least one skill');
-  const validSkillNames = new Set();
-  const registeredSkillDirs = new Set();
-
-  for (const sk of skills) {
-    assert.ok(typeof sk.name === 'string' && sk.name.length > 0, 'Skill missing name');
-    assert.ok(!validSkillNames.has(sk.name), `Duplicate skill name: ${sk.name}`);
-    validSkillNames.add(sk.name);
-
-    assert.equal(sk.path, `skills/${sk.name}`, `Skill ${sk.name} path must be flat skills/${sk.name}`);
-    registeredSkillDirs.add(sk.name);
-
-    assert.ok(Array.isArray(sk.squads) && sk.squads.length >= 1, `Skill ${sk.name} must declare non-empty squads`);
-    for (const sqId of sk.squads) {
-      assert.ok(validSquadIds.has(sqId), `Skill ${sk.name} references unknown squad: ${sqId}`);
-    }
-
+function checkSkills(manifest) {
+  const registeredSkillDirs = new Set(manifest.skills.map(sk => sk.name));
+  for (const sk of manifest.skills) {
     const sdir = path.join(ROOT, sk.path);
     assert.ok(fs.existsSync(sdir) && fs.lstatSync(sdir).isDirectory(), `Missing skill dir: ${sdir}`);
     const skillMd = path.join(sdir, 'SKILL.md');
     assert.ok(fs.existsSync(skillMd) && fs.lstatSync(skillMd).isFile(), `Missing SKILL.md: ${skillMd}`);
-    const content = fs.readFileSync(skillMd, 'utf8');
-    assert.ok(
-      content.startsWith(`---\nname: ${sk.name}\ndescription: `),
-      `Bad frontmatter in ${skillMd}`,
-    );
-
+    skillFiles(sk);
     const resolvedSkillDir = fs.realpathSync(sdir);
     let links = 0;
     for (const f of walkAll(sdir)) {
@@ -317,29 +275,14 @@ function checkSkills(manifest, validSquadIds) {
   if (process.platform !== 'win32') {
     assert.ok((fs.statSync(inspector).mode & 0o111) !== 0, `Inspector script must be executable: ${inspector}`);
   }
-  return validSkillNames;
 }
 
-function checkRoles(manifest, validSquadIds, validSkillNames) {
+function checkRoles(manifest) {
   const roles = manifest.roles;
-  assert.ok(Array.isArray(roles) && roles.length >= 1, 'Manifest must list at least one role');
 
-  const seenSlugs = new Set();
-  const bySquad = new Map([...validSquadIds].map((id) => [id, []]));
-
+  const seenSlugs = new Set(roles.map(r => r.slug));
+  for (const profile of manifest.profiles) coordination(profile);
   for (const role of roles) {
-    assert.ok(typeof role.slug === 'string' && role.slug.length > 0, 'Role missing slug');
-    assert.ok(!seenSlugs.has(role.slug), `Duplicate role slug: ${role.slug}`);
-    seenSlugs.add(role.slug);
-
-    assert.equal(role.path, `roles/${role.slug}`, `Role ${role.slug} path must be roles/${role.slug}`);
-    assert.ok(validSquadIds.has(role.squad), `Role ${role.slug} has invalid squad: ${role.squad}`);
-    assert.ok(
-      role.kind === 'coordinator' || role.kind === 'specialist',
-      `Role ${role.slug} has invalid kind: ${role.kind}`,
-    );
-    bySquad.get(role.squad).push(role);
-
     const rdir = path.join(ROOT, role.path);
     assert.ok(fs.existsSync(rdir) && fs.lstatSync(rdir).isDirectory(), `Missing role dir: ${rdir}`);
 
@@ -364,31 +307,18 @@ function checkRoles(manifest, validSquadIds, validSkillNames) {
         throw new assert.AssertionError({ message: `Disallowed entry type inside ${role.path}: ${rel}` });
       }
     }
-    for (const reqFile of ALLOWED_ROLE_FILES) {
-      assert.ok(foundFiles.has(reqFile), `Missing required file ${reqFile} in ${role.path}`);
-    }
+    assert.equal(foundFiles.has('implementation.md'), role.implementation === true,
+      `Declare implementation.md exactly when present in ${rdir}`);
+    const soulText = job(role, 'delivery');
+    const epText = foundFiles.has('memory/engineering-principles.md')
+      ? fs.readFileSync(path.join(rdir, 'memory/engineering-principles.md'), 'utf8') : '';
+    assert.doesNotMatch(soulText, /squad-orchestration|母 Item|worker-start/, `Host-only instructions in ${rdir}`);
+    const squad = manifest.squads.find(s => s.id === role.squad);
+    if (!squad.orcaProfile) continue;
 
-    const roleJsonPath = path.join(rdir, 'role.json');
-    const meta = JSON.parse(fs.readFileSync(roleJsonPath, 'utf8'));
-    assert.equal(meta.slug, role.slug, `role.json slug mismatch in ${rdir}`);
-    assert.equal(meta.squad, role.squad, `role.json squad mismatch in ${rdir}`);
-    assert.equal(meta.defaultName, role.defaultName, `role.json defaultName mismatch in ${rdir}`);
-    assert.equal(meta.kind, role.kind, `role.json kind mismatch in ${rdir}`);
-    assert.equal(meta.purpose, role.purpose, `role.json purpose mismatch in ${rdir}`);
-    assert.ok(Array.isArray(meta.recommendedSkills), `role.json missing recommendedSkills array in ${rdir}`);
-    for (const skName of meta.recommendedSkills) {
-      assert.ok(validSkillNames.has(skName), `role.json references unknown skill ${JSON.stringify(skName)} in ${rdir}`);
-    }
-
-    const soul = path.join(rdir, 'SOUL.md');
-    const soulText = fs.readFileSync(soul, 'utf8');
-    const epText = fs.readFileSync(path.join(rdir, 'memory/engineering-principles.md'), 'utf8');
-    const lines = lineCount(soulText);
-    assert.ok(lines <= 25, `SOUL.md exceeds 25-line lean cap (${lines}L) in ${rdir}`);
-    assert.ok(
-      soulText.startsWith(`# ${role.defaultName}\n`),
-      `SOUL.md heading must match defaultName (# ${role.defaultName}) in ${rdir}`,
-    );
+    const rendered = orcaSoul(manifest, role);
+    assert.ok(rendered.startsWith(`# ${role.defaultName}\n`), `Orca heading missing in ${rdir}`);
+    assert.ok(rendered.split(/\r?\n/).filter(line => line.trim()).length <= 25, `Orca output exceeds 25 nonblank lines in ${rdir}`);
     for (const [docLabel, docText] of [['SOUL.md', soulText], ['memory/engineering-principles.md', epText]]) {
       for (const block of FORBIDDEN_ROLE_SPEC_BLOCKS) {
         assert.ok(
@@ -399,53 +329,18 @@ function checkRoles(manifest, validSquadIds, validSkillNames) {
     }
 
     if (role.kind === 'coordinator') {
-      assert.ok(soulText.includes('squad-orchestration'), `Coordinator SOUL.md missing squad-orchestration in ${rdir}`);
-      assert.ok(
-        COORDINATOR_SESSION_HANDOFF_RE.test(soulText)
-          && COORDINATOR_HANDOFF_PROMPT_RE.test(soulText)
-          && COORDINATOR_CHAT_NAMING_RE.test(soulText)
-          && COORDINATOR_CLOSE_ON_DONE_RE.test(soulText),
-        `Coordinator SOUL.md missing concise session-handoff/naming/close-on-done trigger in ${rdir}`,
-      );
-      assert.ok(
-        meta.recommendedSkills.includes('squad-orchestration'),
-        `Coordinator role.json missing squad-orchestration in ${rdir}`,
-      );
-      if (role.squad === 'godot') {
-        assert.ok(
-          soulText.includes('godot-squad-protocol'),
-          `Godot coordinator SOUL.md missing godot-squad-protocol in ${rdir}`,
-        );
-        assert.ok(
-          meta.recommendedSkills.includes('godot-squad-protocol'),
-          `Godot coordinator role.json missing godot-squad-protocol in ${rdir}`,
-        );
+      assert.ok(rendered.includes('squad-orchestration') && role.recommendedSkills?.includes('squad-orchestration'),
+        `Orca coordinator missing orchestration in ${rdir}`);
+      for (const pattern of [COORDINATOR_SESSION_HANDOFF_RE, COORDINATOR_HANDOFF_PROMPT_RE,
+        COORDINATOR_CHAT_NAMING_RE, COORDINATOR_CLOSE_ON_DONE_RE]) {
+        assert.match(rendered, pattern, `Missing Orca handoff trigger in ${rdir}`);
       }
     } else {
-      // v2 anti-regression: specialists do not perform turn-1 four-field self-verification or coordinator phase handoff
-      assert.ok(
-        !soulText.includes('完成本回合四项运行配置核验'),
-        `Specialist SOUL.md regressed to v1 self-verification wording in ${rdir}`,
-      );
-      assert.ok(
-        !SPECIALIST_FORBIDDEN_COORDINATOR_RULES_RE.test(soulText)
-          && !SPECIALIST_FORBIDDEN_COORDINATOR_RULES_RE.test(epText),
-        `Specialist role files should not include coordinator phase-switching or close-on-done rule in ${rdir}`,
-      );
-      assert.ok(
-        !meta.recommendedSkills.includes('squad-orchestration'),
-        `Specialist role.json should not mandate squad-orchestration in v2 (${rdir})`,
-      );
-      if (role.squad === 'godot') {
-        const godotSkills = meta.recommendedSkills.filter((s) => s.startsWith('godot-'));
-        assert.ok(godotSkills.length >= 1, `Godot specialist role.json must reference a public godot-* skill in ${rdir}`);
-        for (const gs of godotSkills) {
-          assert.ok(
-            soulText.includes(gs),
-            `Godot specialist SOUL.md missing referenced skill ${JSON.stringify(gs)} in ${rdir}`,
-          );
-        }
-      }
+      assert.ok(!rendered.includes('完成本回合四项运行配置核验')
+        && !role.recommendedSkills?.includes('squad-orchestration')
+        && !SPECIALIST_FORBIDDEN_COORDINATOR_RULES_RE.test(rendered)
+        && !SPECIALIST_FORBIDDEN_COORDINATOR_RULES_RE.test(epText),
+      `Specialist must not carry coordinator checks in ${rdir}`);
     }
   }
 
@@ -459,24 +354,7 @@ function checkRoles(manifest, validSquadIds, validSkillNames) {
     );
   }
 
-  for (const sq of manifest.squads) {
-    const sqRoles = bySquad.get(sq.id) || [];
-    const coordinators = sqRoles.filter((r) => r.kind === 'coordinator');
-    assert.equal(
-      coordinators.length,
-      1,
-      `Squad ${sq.id} must have exactly 1 coordinator, found ${coordinators.length}`,
-    );
-    assert.equal(
-      coordinators[0].slug,
-      sq.coordinator,
-      `Squad ${sq.id} coordinator mismatch: manifest says ${sq.coordinator}, found ${coordinators[0].slug}`,
-    );
-  }
-
-  console.log(
-    `[OK] roles (${roles.length} across ${manifest.squads.length} squads): manifest, strict whitelist, role.json, SOUL.md, and engineering-principles.md verified`,
-  );
+  console.log(`[OK] ${roles.length} roles, ${manifest.profiles.length} profiles, Orca compatibility checked`);
   return seenSlugs;
 }
 
@@ -487,10 +365,7 @@ function checkExampleMapping(validRoleSlugs) {
   for (const slug of mappedSlugs) {
     assert.ok(validRoleSlugs.has(slug), `local.mapping.example.json references unknown role: ${slug}`);
   }
-  for (const slug of validRoleSlugs) {
-    assert.ok(mappedSlugs.has(slug), `local.mapping.example.json missing example entry for role: ${slug}`);
-  }
-  console.log(`[OK] local.mapping.example.json covers all ${validRoleSlugs.size} roles`);
+  console.log(`[OK] local.mapping.example.json covers ${mappedSlugs.size} existing roles`);
 }
 
 function checkRepoFiles(extraBannedTerms) {
@@ -546,15 +421,14 @@ function discoverTests() {
 }
 
 function main() {
-  const manifest = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
+  const manifest = loadManifest();
   const extraBannedTerms = loadExtraBannedTerms();
   if (extraBannedTerms.length > 0) {
     console.log(`[OK] external banned-term guard active (${extraBannedTerms.length} term(s))`);
   }
 
-  const validSquadIds = checkSquads(manifest);
-  const validSkillNames = checkSkills(manifest, validSquadIds);
-  const validRoleSlugs = checkRoles(manifest, validSquadIds, validSkillNames);
+  checkSkills(manifest);
+  const validRoleSlugs = checkRoles(manifest);
   checkExampleMapping(validRoleSlugs);
   checkRepoFiles(extraBannedTerms);
 

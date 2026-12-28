@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Read-only local Orca runtime configuration inspector (codex / antigravity / claude).
- * Requires Node.js 22.5+ (Node 24 recommended) with built-in node:sqlite.
+ * Requires Node.js 24 with built-in node:sqlite.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

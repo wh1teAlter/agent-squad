@@ -1,11 +1,13 @@
 ---
 name: squad-orchestration
-description: 固定角色小队协作与分批交付规范。用于需求澄清、多岗位方案讨论、与 Owner 确认、任务派发与继续执行、总控单侧配置检查、上下文用量判断、工作区保护、逐批测试、独立审查、按需 QA 与按根因修复。
+description: 仅在 Orca 固定 Bot 已接管的任务中使用，协调母 Item、Bot 消息、Worker 和运行配置核验。
 ---
 
-# 小队协作
+# Orca 固定 Bot 协作
 
-本 Skill 是固定角色小队协作规则的唯一来源，由 Coordinator（总控）在协调、派发与验收时读取。配置检查由总控单侧完成（见[运行配置检查](references/runtime-check.md)）；岗位分工、派发命名、换新对话时机与清理规则见[岗位分工与派发](references/roles-and-routing.md)；本地任务目录、质量检查与修复上限见[质量检查与现场保护](references/gates-and-safety.md)。停止、暂停与原路报告故障不受配置检查限制。
+先确认当前任务确实由 Orca 固定 Bot 管理。独立客户端里的个人小队或项目小队沿用宿主原生委派，到此停止读取本协议。仅提到 Orca、团队或岗位不构成接管。
+
+总控按需查阅[运行配置检查](references/runtime-check.md)、[岗位分工与派发](references/roles-and-routing.md)和[质量检查与现场保护](references/gates-and-safety.md)。暂停、停止和原路报告故障无需先做配置检查。
 
 ## 流程选择
 

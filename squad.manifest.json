@@ -1,69 +1,83 @@
 {
-  "schemaVersion": 2,
-  "name": "orca-squad",
-  "version": "2.1.0",
-  "description": "Portable Orca multi-squad templates (6-Bot Engineering Squad + 6-Bot Godot 4.x Game Dev Squad) with v2 Coordinator-side runtime preflight, value-triaged autonomous convergence, and 8 shareable collaboration skills.",
+  "schemaVersion": 3,
+  "name": "agent-squad",
+  "version": "3.0.0",
+  "description": "Agent Squad team definitions and portable workflows, with optional Orca v2 compatibility.",
   "orcaMinVersion": "1.4.0",
   "squads": [
     {
       "id": "engineering",
       "name": "通用软件研发小队",
       "description": "1 个 Coordinator + 5 个研发专职岗位（产品经理、架构师、前端工程师、后端工程师、测试工程师），面向通用 Web/服务端/客户端工程研发。",
-      "coordinator": "coordinator"
+      "coordinator": "coordinator",
+      "orcaProfile": "engineering"
     },
     {
       "id": "godot",
       "name": "Godot 4.x 游戏开发小队",
       "description": "1 个 Coordinator（游戏制作人）+ 5 个 Godot 专职岗位（游戏策划、引擎架构师、玩法系统工程师、表现与界面工程师、游戏测试工程师），配套 6 个公开 Godot 协作与岗位 Skills。",
-      "coordinator": "godot-producer"
+      "coordinator": "godot-producer",
+      "orcaProfile": "godot-review"
     }
   ],
   "skills": [
     {
       "name": "squad-orchestration",
       "path": "skills/squad-orchestration",
+      "publicFiles": ["SKILL.md", "references/gates-and-safety.md", "references/roles-and-routing.md", "references/runtime-check.md", "scripts/runtime_inspect.mjs"],
       "scope": "shared",
       "squads": ["engineering", "godot"],
+      "orca": true,
       "required": true,
       "description": "v2 squad collaboration protocol: 10-step workflow, Coordinator-side runtime preflight & read-only context-usage telemetry, context/compaction-based session handoff, clear <project · task> downstream chat naming & close-on-done hygiene, L1/L2/L3 value triage, root-cause-first autonomous convergence, and workspace protection."
     },
     {
       "name": "knowledge-retrospective",
       "path": "skills/knowledge-retrospective",
+      "publicFiles": ["SKILL.md"],
       "scope": "shared",
       "squads": ["engineering", "godot"],
+      "orca": true,
       "required": false,
       "description": "Optional experience distillation & deduplication skill for durable engineering memory."
     },
     {
       "name": "godot-squad-protocol",
       "path": "skills/godot-squad-protocol",
+      "publicFiles": ["SKILL.md", "references/godot-gates.md"],
       "scope": "godot",
       "squads": ["godot"],
+      "orca": true,
       "required": true,
       "description": "Godot game squad overlay protocol: vertical slice milestones (M0-M2), Batch 0 contract lock, single-writer scene protection, L1-L4 gates, and Owner playtest gate."
     },
     {
       "name": "godot-game-design",
       "path": "skills/godot-game-design",
+      "publicFiles": ["SKILL.md", "references/gdd-template.md"],
       "scope": "godot",
       "squads": ["godot"],
+      "orca": true,
       "required": true,
       "description": "Godot game design, GDD authoring, core loop & balance rules, game feel parameters, and 3-category verifiable Game AT."
     },
     {
       "name": "godot-architecture",
       "path": "skills/godot-architecture",
+      "publicFiles": ["SKILL.md", "references/arch-and-review-checklist.md"],
       "scope": "godot",
       "squads": ["godot"],
+      "orca": true,
       "required": true,
       "description": "Godot 4.x engine architecture, scene composition, Resource/EventBus/collision/save contracts, Batch 0 design, and independent Cross Review checklist."
     },
     {
       "name": "godot-gameplay",
       "path": "skills/godot-gameplay",
+      "publicFiles": ["SKILL.md", "references/gameplay-checklist.md"],
       "scope": "godot",
       "squads": ["godot"],
+      "orca": true,
       "required": true,
       "description": "Godot 4.x core systems, Batch 0 contract implementation, strongly-typed GDScript/C#, Command Seam, deterministic RNG, .uid protection, and headless tests."
     },
@@ -72,16 +86,29 @@
       "path": "skills/godot-ui-techart",
       "scope": "godot",
       "squads": ["godot"],
+      "orca": true,
       "required": true,
-      "description": "Godot 4.x Control UI/HUD, multi-resolution & focus accessibility, GDShader/juice, placeholder-first asset pipeline, and macOS offscreen visual self-check."
+      "description": "检查界面导航、输入切换、焦点恢复和可访问性。",
+      "publicFiles": ["SKILL.md", "references/ui-techart-checklist.md"]
     },
     {
       "name": "godot-qa",
       "path": "skills/godot-qa",
       "scope": "godot",
       "squads": ["godot"],
+      "orca": true,
       "required": true,
-      "description": "Godot 4.x 4-level verification matrix (L1 static/import/false-green guard, L2 GUT/GdUnit4/orphan-node/bot sim, L3 macOS offscreen visual check, L4 export & playtest script)."
+      "description": "对照原始需求独立复核方案，明确验证条件、反例与尚未测试的部分。",
+      "publicFiles": ["SKILL.md", "references/qa-acceptance-template.md"]
+    },
+    {
+      "name": "agent-squad-maintenance",
+      "path": "skills/agent-squad-maintenance",
+      "publicFiles": ["SKILL.md", "agents/openai.yaml", "references/capabilities.md", "references/definitions.md"],
+      "scope": "maintenance",
+      "squads": [],
+      "required": false,
+      "description": "维护 Agent Squad 团队、岗位、工作流和能力归属。仅供维护者按需安装。"
     }
   ],
   "roles": [
@@ -91,8 +118,10 @@
       "defaultName": "Tony桑",
       "aliases": ["Squad Lead", "主控协调员"],
       "kind": "coordinator",
-      "purpose": "固定角色小队唯一的 Coordinator，负责任务分类、岗位协调、方案整合、Owner 对齐、分批推进与最终交付。",
-      "path": "roles/coordinator"
+      "purpose": "协调软件研发小队，处理需求、实施与验收。",
+      "path": "roles/coordinator",
+      "recommendedSkills": ["squad-orchestration", "knowledge-retrospective"],
+      "title": "研发总控"
     },
     {
       "slug": "product-manager",
@@ -101,7 +130,8 @@
       "aliases": ["Product Manager", "PM"],
       "kind": "specialist",
       "purpose": "负责需求范围、用户权益、业务规则、权限边界、PRD 与可验证的产品验收标准（AT）。",
-      "path": "roles/product-manager"
+      "path": "roles/product-manager",
+      "recommendedSkills": []
     },
     {
       "slug": "architect",
@@ -110,7 +140,8 @@
       "aliases": ["Architect", "Tech Lead"],
       "kind": "specialist",
       "purpose": "负责源码调研、领域建模、技术方案、模块边界、接口与数据契约、迁移风险及独立 Cross Review。",
-      "path": "roles/architect"
+      "path": "roles/architect",
+      "recommendedSkills": []
     },
     {
       "slug": "frontend-engineer",
@@ -119,7 +150,9 @@
       "aliases": ["Frontend Engineer", "FE"],
       "kind": "specialist",
       "purpose": "负责界面、组件、状态归属、交互、接口消费与前端测试。",
-      "path": "roles/frontend-engineer"
+      "path": "roles/frontend-engineer",
+      "recommendedSkills": [],
+      "mayEdit": true
     },
     {
       "slug": "backend-engineer",
@@ -128,7 +161,9 @@
       "aliases": ["Backend Engineer", "BE"],
       "kind": "specialist",
       "purpose": "负责服务端接口、数据模型、迁移门禁、权限隔离、事务、并发、幂等与服务端测试。",
-      "path": "roles/backend-engineer"
+      "path": "roles/backend-engineer",
+      "recommendedSkills": [],
+      "mayEdit": true
     },
     {
       "slug": "qa-engineer",
@@ -137,7 +172,8 @@
       "aliases": ["QA Engineer", "QA"],
       "kind": "specialist",
       "purpose": "负责测试策略、验收矩阵、边界/权限/状态/幂等/兼容回归及独立行为验收（QA）。",
-      "path": "roles/qa-engineer"
+      "path": "roles/qa-engineer",
+      "recommendedSkills": []
     },
     {
       "slug": "godot-producer",
@@ -145,8 +181,10 @@
       "defaultName": "Kojima桑",
       "aliases": ["Game Producer", "游戏制作人", "Godot Coordinator"],
       "kind": "coordinator",
-      "purpose": "Godot 游戏开发小队唯一的 Coordinator（游戏制作人），负责任务分类、垂直切片规划、岗位协调、方案整合、Owner 对齐、分批推进、冻结验收与试玩交付。",
-      "path": "roles/godot-producer"
+      "purpose": "协调 Godot 小队，确定制作范围、交付节奏与试玩要求。",
+      "path": "roles/godot-producer",
+      "recommendedSkills": ["squad-orchestration", "godot-squad-protocol", "knowledge-retrospective"],
+      "title": "游戏制作人"
     },
     {
       "slug": "godot-game-designer",
@@ -155,7 +193,8 @@
       "aliases": ["Game Designer", "GD"],
       "kind": "specialist",
       "purpose": "负责 Godot 游戏的 GDD、核心循环、玩法机制、状态流转、操作手感指标、数值经济表与可验证的三分类 Game AT。",
-      "path": "roles/godot-game-designer"
+      "path": "roles/godot-game-designer",
+      "recommendedSkills": ["godot-game-design"]
     },
     {
       "slug": "godot-engine-architect",
@@ -164,7 +203,8 @@
       "aliases": ["Godot Engine Architect", "Engine Architect"],
       "kind": "specialist",
       "purpose": "负责 Godot 4.x 引擎选型、源码调研、场景树组合建模、Resource/EventBus/碰撞层/存档契约、性能预算及独立 Cross Review。",
-      "path": "roles/godot-engine-architect"
+      "path": "roles/godot-engine-architect",
+      "recommendedSkills": ["godot-architecture"]
     },
     {
       "slug": "godot-gameplay-engineer",
@@ -173,7 +213,9 @@
       "aliases": ["Gameplay Engineer", "Systems Engineer"],
       "kind": "specialist",
       "purpose": "负责 Godot 4.x 核心骨架、Batch 0 契约落盘、玩法机制、物理/AI/存档/关卡逻辑组件与 Headless 逻辑自测。",
-      "path": "roles/godot-gameplay-engineer"
+      "path": "roles/godot-gameplay-engineer",
+      "recommendedSkills": ["godot-gameplay"],
+      "mayEdit": true
     },
     {
       "slug": "godot-ui-techart-engineer",
@@ -182,7 +224,11 @@
       "aliases": ["UI & Tech Art Engineer", "Tech Artist"],
       "kind": "specialist",
       "purpose": "负责 Godot 4.x Control UI/HUD、多分辨率与焦点无障碍、GDShader、动画粒子打击感及占位优先的 2D/3D/音频资产管线。",
-      "path": "roles/godot-ui-techart-engineer"
+      "path": "roles/godot-ui-techart-engineer",
+      "recommendedSkills": ["godot-ui-techart"],
+      "mayEdit": true,
+      "nativeName": "squad-godot-ui",
+      "implementation": true
     },
     {
       "slug": "godot-qa-engineer",
@@ -191,7 +237,29 @@
       "aliases": ["Game QA Engineer", "Godot QA"],
       "kind": "specialist",
       "purpose": "负责 Godot 4.x 测试策略、GUT/GdUnit4 自动化测试、孤儿节点与数值 Bot 模拟、macOS 离屏视觉验收与 Owner 试玩清单交付。",
-      "path": "roles/godot-qa-engineer"
+      "path": "roles/godot-qa-engineer",
+      "recommendedSkills": ["godot-qa", "godot-squad-protocol"],
+      "nativeName": "squad-godot-qa",
+      "implementation": true
+    }
+  ],
+  "defaultProfile": "godot-review",
+  "profiles": [
+    {
+      "id": "engineering",
+      "squad": "engineering",
+      "mode": "delivery",
+      "when": "研发小队工作",
+      "workflow": "workflows/engineering.md"
+    },
+    {
+      "id": "godot-review",
+      "squad": "godot",
+      "mode": "plan",
+      "when": "游戏小队给出 Godot 界面方案并独立复核",
+      "workflow": "workflows/godot-review.md",
+      "specialists": ["godot-ui-techart-engineer", "godot-qa-engineer"],
+      "coreSkills": ["godot-ui-techart", "godot-qa"]
     }
   ]
 }

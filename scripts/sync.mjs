@@ -1,54 +1,66 @@
 #!/usr/bin/env node
 /**
- * Sync orca-squad managed files between this Git repo and local Orca installation.
- * Zero-dependency Node.js ESM (Node 22.5+ / 24).
+ * Apply repository-owned files to Orca. Reverse export is a read-only review.
+ * Zero-dependency Node.js ESM (Node 24).
  */
 import fs from 'node:fs';
 import os from 'node:os';
+import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MANIFEST_PATH = path.join(ROOT, 'squad.manifest.json');
+import { ROOT, loadManifest, orcaSoul, read, skillFiles } from './definitions.mjs';
 const DEFAULT_MAPPING = path.join(ROOT, 'local.mapping.json');
-const TECH_SKILL_SLOT = '本岗位专业技术 Skill';
+const techNote = name => `\n本机专业方法可按需使用「${name}」。\n`;
 
 function loadJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
 function expand(raw) {
-  if (typeof raw !== 'string') return '';
-  if (raw === '~') return path.resolve(os.homedir());
-  if (raw.startsWith('~/')) return path.resolve(os.homedir(), raw.slice(2));
-  return path.resolve(raw);
+  if (typeof raw !== 'string' || !raw.trim() || /[\0\r\n]/.test(raw)) throw new Error('Invalid mapping path');
+  const value = raw.trim();
+  if (value === '~') return os.homedir();
+  if (value.startsWith('~/')) return path.resolve(os.homedir(), value.slice(2));
+  return path.resolve(value);
 }
 
-function hasNonEmptyDir(cfg) {
-  return Boolean(cfg && typeof cfg.dir === 'string' && cfg.dir.trim().length > 0);
-}
-
-function walkFilesSorted(dir) {
-  const results = [];
-  function walk(cur) {
-    for (const entry of fs.readdirSync(cur, { withFileTypes: true })) {
-      const full = path.join(cur, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-      } else if (entry.isFile()) {
-        results.push(full);
+function validateMapping(manifest, mapping) {
+  const object = value => value && typeof value === 'object' && !Array.isArray(value);
+  if (!object(mapping)) throw new Error('Invalid mapping');
+  const fields = ['botsRoot', 'agentsSkillsRoot', 'roles', 'skills', 'enabledSquads',
+    'mirrorTargets', 'symlinkTargets', 'skillTargetOverrides', 'bannedTerms', '_squadSelectionHint'];
+  for (const field of Object.keys(mapping)) {
+    if (!fields.includes(field)) throw new Error(`Unknown mapping key: ${field}`);
+  }
+  for (const field of ['botsRoot', 'agentsSkillsRoot']) {
+    if (Object.hasOwn(mapping, field)) expand(mapping[field]);
+  }
+  for (const field of ['mirrorTargets', 'symlinkTargets']) {
+    if (!Object.hasOwn(mapping, field)) continue;
+    if (!Array.isArray(mapping[field])) throw new Error(`Invalid ${field}`);
+    mapping[field].forEach(expand);
+  }
+  const { roles = {}, skillTargetOverrides = {} } = mapping;
+  if (!object(roles)) throw new Error('Invalid roles');
+  if (!object(skillTargetOverrides)) throw new Error('Invalid skillTargetOverrides');
+  for (const [name, folder] of Object.entries(skillTargetOverrides)) {
+    if (!manifest.skills.some(sk => sk.orca && sk.name === name)) throw new Error(`Unknown skill override: ${name}`);
+    expand(folder);
+  }
+  for (const [slug, cfg] of Object.entries(roles)) {
+    if (!manifest.roles.some(r => r.slug === slug)) throw new Error(`Unknown role in mapping.roles: ${slug}`);
+    if (typeof cfg?.dir !== 'string' || ['', '.', '..'].includes(cfg.dir.trim()) || /[\\/\0\r\n]/.test(cfg.dir)) {
+      throw new Error(`Invalid Bot directory for ${slug}`);
+    }
+    for (const key of ['name', 'techSkill']) {
+      if (key in cfg && (typeof cfg[key] !== 'string' || /[\0\r\n]/.test(cfg[key]))) {
+        throw new Error(`Invalid ${key} for ${slug}`);
       }
     }
   }
-  walk(dir);
-  results.sort((a, b) => {
-    const ra = path.relative(dir, a).split(path.sep).join('/');
-    const rb = path.relative(dir, b).split(path.sep).join('/');
-    return ra < rb ? -1 : ra > rb ? 1 : 0;
-  });
-  return results;
 }
 
 export function renderSoul(text, defaultName, cfg = {}) {
@@ -62,7 +74,7 @@ export function renderSoul(text, defaultName, cfg = {}) {
   }
   const techSkill = (cfg.techSkill || '').trim();
   if (techSkill) {
-    out = out.replace(TECH_SKILL_SLOT, () => ` \`${techSkill}\``);
+    out += techNote(techSkill);
   }
   return out;
 }
@@ -77,17 +89,17 @@ export function unrenderSoul(text, defaultName, cfg = {}) {
     }
   }
   const techSkill = (cfg.techSkill || '').trim();
-  if (techSkill) {
-    out = out.replace(` \`${techSkill}\``, () => TECH_SKILL_SLOT);
-  }
+  if (techSkill && out.endsWith(techNote(techSkill))) out = out.slice(0, -techNote(techSkill).length);
   return out;
 }
 
 export function resolveActiveSquads(manifest, mapping = {}) {
   const validSquadIds = Array.isArray(manifest.squads)
-    ? new Set(manifest.squads.map((sq) => sq.id))
+    ? new Set(manifest.squads.filter(s => s.orcaProfile).map(s => s.id))
     : null;
 
+  validateMapping(manifest, mapping);
+  const roleMap = mapping.roles ?? {};
   if (Object.prototype.hasOwnProperty.call(mapping, 'enabledSquads') && mapping.enabledSquads !== undefined) {
     if (!Array.isArray(mapping.enabledSquads) || mapping.enabledSquads.length === 0) {
       throw new Error('mapping.enabledSquads must be a non-empty array of squad IDs when specified');
@@ -107,18 +119,24 @@ export function resolveActiveSquads(manifest, mapping = {}) {
   }
 
   const derived = new Set();
-  const roleMap = mapping.roles || {};
-  for (const role of manifest.roles || []) {
+  for (const role of manifest.roles) {
     const cfg = roleMap[role.slug];
-    if (hasNonEmptyDir(cfg) && role.squad) {
+    if (cfg && role.squad) {
+      if (validSquadIds && !validSquadIds.has(role.squad)) throw new Error(`No Orca profile for ${role.squad}`);
       derived.add(role.squad);
     }
+  }
+  if (Object.keys(roleMap).length && derived.size === 0) {
+    throw new Error('No active role directory in mapping.roles');
   }
   return derived;
 }
 
 export function resolveTargetSkills(manifest, mapping = {}) {
-  const allSkills = Array.isArray(manifest.skills) ? manifest.skills : [];
+  const teams = new Set(manifest.squads.filter(s => s.orcaProfile).map(s => s.id));
+  const allSkills = manifest.skills.filter(sk => sk.orca === true && sk.squads.some(id => teams.has(id)));
+  const selected = resolveActiveSquads(manifest, mapping);
+  const inScope = sk => selected.size === 0 || sk.squads.some(id => selected.has(id));
   const byName = new Map(allSkills.map((sk) => [sk.name, sk]));
 
   if (Object.prototype.hasOwnProperty.call(mapping, 'skills') && mapping.skills !== undefined) {
@@ -131,6 +149,7 @@ export function resolveTargetSkills(manifest, mapping = {}) {
       if (typeof rawName !== 'string' || !byName.has(rawName)) {
         throw new Error(`Unknown skill in mapping.skills: ${JSON.stringify(rawName)}`);
       }
+      if (!inScope(byName.get(rawName))) throw new Error(`Skill outside selected squads: ${rawName}`);
       if (!seen.has(rawName)) {
         seen.add(rawName);
         out.push(byName.get(rawName));
@@ -139,34 +158,21 @@ export function resolveTargetSkills(manifest, mapping = {}) {
     return out;
   }
 
-  const activeSquads = resolveActiveSquads(manifest, mapping);
-  if (activeSquads.size === 0) {
-    return allSkills;
-  }
-
-  return allSkills.filter(
-    (sk) => !Array.isArray(sk.squads)
-      || sk.squads.length === 0
-      || sk.squads.some((sq) => activeSquads.has(sq)),
-  );
+  if (!selected.size) throw new Error('No selection. Set roles, enabledSquads or skills in the mapping.');
+  return allSkills.filter(inScope);
 }
 
 function resolveSkillTargetDir(sk, mapping, skillsRoot) {
-  const overrides = mapping && mapping.skillTargetOverrides && typeof mapping.skillTargetOverrides === 'object'
-    ? mapping.skillTargetOverrides
-    : {};
-  const rawOverride = overrides[sk.name];
-  if (typeof rawOverride === 'string' && rawOverride.trim()) {
-    return { dir: expand(rawOverride.trim()), overridden: true };
-  }
+  const override = mapping.skillTargetOverrides?.[sk.name];
+  if (override !== undefined) return { dir: expand(override), overridden: true };
   return { dir: path.join(skillsRoot, sk.name), overridden: false };
 }
 
 export function collectPairs(manifest, mapping) {
-  const pairs = [];
-  const skillsRoot = expand(mapping.agentsSkillsRoot || '~/.agents/skills');
-  const mirrorRoots = (mapping.mirrorTargets || []).map(expand);
   const activeSquads = resolveActiveSquads(manifest, mapping);
+  const pairs = [];
+  const skillsRoot = expand(mapping.agentsSkillsRoot ?? '~/.agents/skills');
+  const mirrorRoots = (mapping.mirrorTargets || []).map(expand);
   const selectedSkills = resolveTargetSkills(manifest, mapping);
 
   for (const sk of selectedSkills) {
@@ -174,13 +180,12 @@ export function collectPairs(manifest, mapping) {
     const { dir: targetSkillDir, overridden } = resolveSkillTargetDir(sk, mapping, skillsRoot);
     const resolvedPrimary = path.resolve(targetSkillDir);
 
-    for (const src of walkFilesSorted(sdir)) {
-      const rel = path.relative(sdir, src);
-      const relPosix = rel.split(path.sep).join('/');
-      const data = fs.readFileSync(src);
+    for (const rel of skillFiles(sk)) {
+      const src = path.join(sdir, rel);
+      const data = read(`${sk.path}/${rel}`, null);
       const isExec = src.endsWith('.mjs');
       pairs.push({
-        label: `skill:${sk.name}/${relPosix}`,
+        label: `skill:${sk.name}/${rel}`,
         repoPath: src,
         livePath: path.join(targetSkillDir, rel),
         expectedBytes: data,
@@ -194,7 +199,7 @@ export function collectPairs(manifest, mapping) {
           const parentName = path.basename(path.dirname(mroot));
           const baseName = path.basename(mroot);
           pairs.push({
-            label: `mirror(${parentName}/${baseName}):${sk.name}/${relPosix}`,
+            label: `mirror(${parentName}/${baseName}):${sk.name}/${rel}`,
             repoPath: src,
             livePath: path.join(mirrorSkillDir, rel),
             expectedBytes: data,
@@ -206,7 +211,7 @@ export function collectPairs(manifest, mapping) {
     }
   }
 
-  const botsRoot = expand(mapping.botsRoot || '~/.orca/bots');
+  const botsRoot = expand(mapping.botsRoot ?? '~/.orca/bots');
   const roleMap = mapping.roles || {};
   for (const role of manifest.roles) {
     if (activeSquads.size > 0 && role.squad && !activeSquads.has(role.squad)) {
@@ -214,7 +219,7 @@ export function collectPairs(manifest, mapping) {
     }
     const slug = role.slug;
     const cfg = roleMap[slug];
-    if (!hasNonEmptyDir(cfg)) continue;
+    if (!cfg) continue;
     const botDirName = cfg.dir.trim();
     const rdir = path.join(ROOT, role.path);
     const bdir = path.join(botsRoot, botDirName);
@@ -222,7 +227,7 @@ export function collectPairs(manifest, mapping) {
 
     const soulSrc = path.join(rdir, 'SOUL.md');
     const soulRendered = Buffer.from(
-      renderSoul(fs.readFileSync(soulSrc, 'utf8'), defaultName, cfg),
+      renderSoul(orcaSoul(manifest, role), defaultName, cfg),
       'utf8',
     );
     pairs.push({
@@ -235,11 +240,12 @@ export function collectPairs(manifest, mapping) {
     });
 
     const epSrc = path.join(rdir, 'memory/engineering-principles.md');
+    if (!fs.existsSync(epSrc)) continue;
     pairs.push({
       label: `role:${slug}/engineering-principles.md -> ${botDirName}/memory/engineering-principles.md`,
       repoPath: epSrc,
       livePath: path.join(bdir, 'memory/engineering-principles.md'),
-      expectedBytes: fs.readFileSync(epSrc),
+      expectedBytes: Buffer.from(read(`${role.path}/memory/engineering-principles.md`)),
       isExec: false,
       unrenderFn: null,
     });
@@ -248,40 +254,13 @@ export function collectPairs(manifest, mapping) {
   return pairs;
 }
 
-function findLegacyScripts(manifest, mapping) {
+function findLegacyScripts(pairs) {
   const found = [];
-  const skillsRoot = expand(mapping.agentsSkillsRoot || '~/.agents/skills');
-  const mirrorRoots = (mapping.mirrorTargets || []).map(expand);
-  const selectedSkills = resolveTargetSkills(manifest, mapping);
-
-  for (const sk of selectedSkills) {
-    const sdir = path.join(ROOT, sk.path);
-    const { dir: targetSkillDir, overridden } = resolveSkillTargetDir(sk, mapping, skillsRoot);
-    const dirs = [targetSkillDir];
-    if (!overridden) {
-      for (const mroot of mirrorRoots) {
-        const mdir = path.join(mroot, sk.name);
-        if (path.resolve(mdir) !== path.resolve(targetSkillDir)) {
-          dirs.push(mdir);
-        }
-      }
-    }
-    for (const src of walkFilesSorted(sdir)) {
-      if (!src.endsWith('.mjs')) continue;
-      const rel = path.relative(sdir, src);
-      const legacyRel = `${rel.slice(0, -4)}.py`;
-      for (const dir of dirs) {
-        const legacyPath = path.join(dir, legacyRel);
-        try {
-          fs.lstatSync(legacyPath);
-          found.push({
-            legacyPath,
-            replacement: path.basename(src),
-          });
-        } catch {
-          // Not present
-        }
-      }
+  for (const { livePath, isExec } of pairs) {
+    if (!isExec) continue;
+    const legacyPath = livePath.slice(0, -4) + '.py';
+    if (!destinationIssue(legacyPath) && fs.existsSync(legacyPath)) {
+      found.push({ legacyPath, replacement: path.basename(livePath) });
     }
   }
   return found;
@@ -296,24 +275,19 @@ function safeRealpath(target) {
 }
 
 function checkSymlinks(manifest, mapping) {
-  const skillsRoot = expand(mapping.agentsSkillsRoot || '~/.agents/skills');
+  const skillsRoot = expand(mapping.agentsSkillsRoot ?? '~/.agents/skills');
   const selectedSkills = resolveTargetSkills(manifest, mapping);
   const issues = [];
   for (const rawTarget of mapping.symlinkTargets || []) {
     const tdir = expand(rawTarget);
     for (const sk of selectedSkills) {
       const { dir: targetSkillDir } = resolveSkillTargetDir(sk, mapping, skillsRoot);
-      const expectedDest = safeRealpath(targetSkillDir);
+      const expectedDest = targetSkillDir;
       const link = path.join(tdir, sk.name);
-      let ok = false;
-      try {
-        const st = fs.lstatSync(link);
-        if (st.isSymbolicLink() && safeRealpath(link) === expectedDest) {
-          ok = true;
-        }
-      } catch {
-        ok = false;
-      }
+      // Compare the declared hop, without resolving an unknown target or printing its path.
+      const ok = !destinationIssue(link, true, true)
+        && fs.lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()
+        && path.resolve(tdir, fs.readlinkSync(link)) === expectedDest;
       if (!ok) {
         issues.push({ link, expectedDest });
       }
@@ -432,9 +406,21 @@ function backupRelativePath(dst) {
   return dst.replace(/^\/+/, '');
 }
 
+function targetMode(oldMode, executable) {
+  if (oldMode === undefined) return executable ? 0o755 : 0o644;
+  return executable ? oldMode | 0o100 : oldMode;
+}
+
 function cmdDiff(manifest, mapping) {
   let changed = 0;
-  for (const { label, livePath: dst, expectedBytes: expected, isExec } of collectPairs(manifest, mapping)) {
+  const pairs = collectPairs(manifest, mapping);
+  for (const { label, livePath: dst, expectedBytes: expected, isExec } of pairs) {
+    const issue = destinationIssue(dst);
+    if (issue) {
+      console.log(`[SKIP] ${label}: ${issue}`);
+      changed += 1;
+      continue;
+    }
     if (!fs.existsSync(dst)) {
       console.log(`[MISSING] ${label} (${dst})`);
       changed += 1;
@@ -454,8 +440,9 @@ function cmdDiff(manifest, mapping) {
     }
     if (process.platform !== 'win32' && isExec) {
       const mode = fs.statSync(dst).mode & 0o777;
-      if ((mode & 0o111) === 0) {
-        console.log(`[MODE] ${label} (${dst}): 0${mode.toString(8)} -> expected 0755`);
+      const expectedMode = targetMode(mode, isExec);
+      if (mode !== expectedMode) {
+        console.log(`[MODE] ${label} (${dst}): 0${mode.toString(8)} -> expected 0${expectedMode.toString(8)}`);
         changed += 1;
       }
     }
@@ -464,7 +451,7 @@ function cmdDiff(manifest, mapping) {
     console.log(`[SYMLINK] ${link} -> expected ${expectedDest}`);
     changed += 1;
   }
-  const legacyList = findLegacyScripts(manifest, mapping);
+  const legacyList = findLegacyScripts(pairs);
   for (const { legacyPath, replacement } of legacyList) {
     console.log(
       `[LEGACY] ${legacyPath} (superseded by ${replacement}; not removed automatically — delete manually once unused)`,
@@ -482,94 +469,196 @@ function cmdDiff(manifest, mapping) {
   return changed ? 1 : 0;
 }
 
-function cmdApply(manifest, mapping, dryRun) {
-  const stamp = timestampStamp();
-  const backupDir = path.join(ROOT, '.backups', stamp);
-  let written = 0;
+const keyFor = dst => process.platform === 'linux' ? dst : dst.toLowerCase();
 
-  for (const { label, livePath: dst, expectedBytes: expected, isExec } of collectPairs(manifest, mapping)) {
-    const exists = fs.existsSync(dst);
-    const sameBytes = exists && fs.readFileSync(dst).equals(expected);
-    const needsModeFix = exists && process.platform !== 'win32' && isExec && (fs.statSync(dst).mode & 0o111) === 0;
-    if (sameBytes && !needsModeFix) {
-      continue;
-    }
-    console.log(`${dryRun ? '[DRY-RUN] ' : ''}APPLY ${label} -> ${dst}`);
-    if (!dryRun) {
-      if (exists && !sameBytes) {
-        const bpath = path.join(backupDir, backupRelativePath(dst));
-        fs.mkdirSync(path.dirname(bpath), { recursive: true });
-        fs.copyFileSync(dst, bpath);
-      }
-      fs.mkdirSync(path.dirname(dst), { recursive: true });
-      if (!sameBytes) {
-        fs.writeFileSync(dst, expected);
-      }
-      fs.chmodSync(dst, isExec ? 0o755 : 0o644);
-    }
-    written += 1;
+function destinationIssue(dst, link = false, parentsOnly = false) {
+  const normalized = keyFor(path.resolve(dst));
+  if (/\/(?:\.config\/magpie|magpie\/library)(?:\/|$)/i.test(normalized.split(path.sep).join('/'))) return 'Magpie-managed';
+  if (normalized === keyFor(ROOT) || normalized.startsWith(keyFor(ROOT) + path.sep)) return 'inside source repository';
+  // Walk from the root so even a probe cannot descend into a redirected parent.
+  const parts = [];
+  for (let p = dst; path.dirname(p) !== p; p = path.dirname(p)) parts.push(p);
+  for (const p of parts.reverse()) {
+    if (parentsOnly && p === dst) return null;
+    const stat = fs.lstatSync(p, { throwIfNoEntry: false });
+    if (!stat) return null;
+    if (stat.isSymbolicLink()) return 'redirected path';
+    if (p === dst) return link || !stat.isFile() || stat.nlink !== 1 ? 'occupied target' : null;
+    if (!stat.isDirectory()) return 'invalid parent';
+    if (fs.lstatSync(path.join(p, '.magpie-library'), { throwIfNoEntry: false })) return 'Magpie-managed';
   }
+  return 'invalid target';
+}
 
-  for (const { link, expectedDest } of checkSymlinks(manifest, mapping)) {
-    console.log(`${dryRun ? '[DRY-RUN] ' : ''}LINK  ${link} -> ${expectedDest}`);
-    if (!dryRun) {
-      fs.mkdirSync(path.dirname(link), { recursive: true });
-      let stat = null;
-      try {
-        stat = fs.lstatSync(link);
-      } catch {
-        stat = null;
-      }
-      if (stat) {
-        if (stat.isSymbolicLink() || stat.isFile()) {
-          fs.unlinkSync(link);
-        } else if (stat.isDirectory()) {
-          throw new Error(`Refusing to replace real directory with symlink: ${link}`);
+function requireWritable(file) {
+  if (!(fs.statSync(file).mode & 0o222)) throw new Error(`Read-only target: ${file}`);
+  fs.accessSync(file, fs.constants.W_OK);
+}
+
+// Prepare the entire file in the destination directory before replacing any old bytes.
+function installFile(dst, bytes, mode, exists) {
+  const tmp = path.join(path.dirname(dst), '.squad-' + randomUUID());
+  try {
+    fs.writeFileSync(tmp, bytes, { flag: 'wx', mode: 0o600 });
+    fs.chmodSync(tmp, mode);
+    if (exists) fs.renameSync(tmp, dst);
+    else fs.linkSync(tmp, dst);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+
+function applyChanges(changes, backupDir) {
+  const applied = [];
+  const dirs = [];
+  // Keep a recovery record even if the process is killed before the catch block runs.
+  for (const item of changes) {
+    if (!item.before) continue;
+    const file = path.join(backupDir, item.backup);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, item.before, { flag: 'wx', mode: 0o600 });
+  }
+  const records = changes.map(({ before, bytes, ...record }) => ({
+    ...record, original: before && digest(before), installed: bytes && digest(bytes),
+  }));
+  fs.writeFileSync(path.join(backupDir, 'changes.json'), JSON.stringify(records, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+  try {
+    for (const item of changes) {
+      const { dst, before, oldMode, bytes, mode, link } = item;
+      const issue = destinationIssue(dst, !!link);
+      if (issue) throw new Error(`${issue}: ${dst}`);
+      const parent = path.dirname(dst);
+      const first = fs.mkdirSync(parent, { recursive: true });
+      if (first) {
+        for (let dir = parent; ; dir = path.dirname(dir)) {
+          dirs.push(dir);
+          if (dir === first) break;
         }
       }
-      fs.symlinkSync(expectedDest, link);
+      if (link) fs.symlinkSync(link, dst);
+      else {
+        if (before && (!fs.readFileSync(dst).equals(before) || (fs.statSync(dst).mode & 0o777) !== oldMode)) {
+          throw new Error(`Changed since preview: ${dst}`);
+        }
+        installFile(dst, bytes, mode, !!before);
+      }
+      applied.push(item);
     }
-    written += 1;
+  } catch (error) {
+    for (const { dst, before, oldMode, bytes, mode, link } of applied.reverse()) {
+      try {
+        if (link) {
+          if (destinationIssue(dst, true, true) || fs.readlinkSync(dst) !== link) {
+            throw new Error('link changed');
+          }
+          fs.unlinkSync(dst);
+        } else {
+          if (destinationIssue(dst) || !fs.readFileSync(dst).equals(bytes) || (fs.statSync(dst).mode & 0o777) !== mode) {
+            throw new Error('file changed');
+          }
+          if (before) installFile(dst, before, oldMode, true);
+          else fs.unlinkSync(dst);
+        }
+      } catch (reason) {
+        console.error(`Preserved for manual review: ${dst} (${reason.message})`);
+      }
+    }
+    for (const dir of dirs.sort((a, b) => b.length - a.length)) {
+      try { fs.rmdirSync(dir); } catch { /* Keep nonempty directories. */ }
+    }
+    throw error;
+  }
+}
+
+function cmdApply(manifest, mapping, dryRun) {
+  const pairs = collectPairs(manifest, mapping);
+  const links = checkSymlinks(manifest, mapping);
+  const targets = new Set();
+  const conflicts = [];
+  const backups = path.join(ROOT, '.backups');
+  const st = fs.lstatSync(backups, { throwIfNoEntry: false });
+  if (st && !st.isDirectory()) conflicts.push('Unsafe backup directory');
+  if (mapping.mirrorTargets?.length) conflicts.push('mirrorTargets are comparison-only. Verify ownership before preparing an independent mapping.');
+  for (const item of [...pairs, ...links]) {
+    const dst = item.livePath ?? item.link;
+    const key = keyFor(dst);
+    const issue = targets.has(key) ? 'duplicate target' : destinationIssue(dst, !!item.link);
+    if (issue) conflicts.push(`${issue}: ${dst}`);
+    targets.add(key);
+  }
+  for (const target of targets) {
+    for (let p = path.dirname(target); p !== path.dirname(p); p = path.dirname(p)) {
+      if (targets.has(p)) conflicts.push(`Conflicting file and directory targets: ${p}`);
+    }
+  }
+  if (conflicts.length) {
+    console.error(`Apply stopped before writing:\n${conflicts.join('\n')}`);
+    return 1;
   }
 
-  for (const { legacyPath, replacement } of findLegacyScripts(manifest, mapping)) {
-    console.log(
-      `[NOTE] Legacy script kept (not removed automatically): ${legacyPath} (superseded by ${replacement})`,
-    );
+  const changes = [];
+  for (const { label, livePath: dst, expectedBytes: bytes, isExec } of pairs) {
+    const before = fs.lstatSync(dst, { throwIfNoEntry: false }) ? fs.readFileSync(dst) : null;
+    const oldMode = before ? fs.statSync(dst).mode & 0o777 : undefined;
+    const mode = targetMode(oldMode, isExec);
+    if (before?.equals(bytes) && mode === oldMode) continue;
+    if (before) requireWritable(dst);
+    changes.push({ dst, label, before, oldMode, bytes, mode, backup: before ? backupRelativePath(dst) : undefined });
   }
-
-  if (written === 0) {
+  for (const { link: dst, expectedDest: link } of links) changes.push({ dst, link });
+  if (!changes.length) {
     console.log('Already up to date.');
-  } else if (!dryRun && fs.existsSync(backupDir)) {
-    console.log(`Backup saved at: ${backupDir}`);
+    return 0;
   }
+  for (const { dst } of changes) {
+    let dir = path.dirname(dst);
+    while (!fs.existsSync(dir)) dir = path.dirname(dir);
+    requireWritable(dir);
+    fs.accessSync(dir, fs.constants.X_OK);
+  }
+  requireWritable(st ? backups : ROOT);
+  for (const { dst, label, link } of changes) {
+    const message = link ? `LINK  ${dst} -> ${link}` : `APPLY ${label} -> ${dst}`;
+    console.log((dryRun ? '[DRY-RUN] ' : '') + message);
+  }
+  if (!dryRun) {
+    fs.mkdirSync(backups, { recursive: true, mode: 0o700 });
+    const backupDir = fs.mkdtempSync(path.join(backups, timestampStamp() + '-'));
+    console.log(`Backup and recovery record: ${backupDir}`);
+    applyChanges(changes, backupDir);
+  }
+  for (const { legacyPath } of findLegacyScripts(pairs)) console.log(`[NOTE] Legacy script kept: ${legacyPath}`);
   return 0;
 }
 
-function cmdExport(manifest, mapping, dryRun) {
-  let exported = 0;
-  for (const { label, repoPath, livePath, unrenderFn } of collectPairs(manifest, mapping)) {
+function cmdExport(manifest, mapping) {
+  let changes = 0;
+  for (const { label, livePath, expectedBytes, unrenderFn } of collectPairs(manifest, mapping)) {
     if (label.startsWith('mirror(')) continue;
+    const issue = destinationIssue(livePath);
+    if (issue) {
+      console.log(`[SKIP] ${label}: ${issue}`);
+      changes += 1;
+      continue;
+    }
     if (!fs.existsSync(livePath)) {
-      console.log(`[SKIP MISSING] ${livePath}`);
+      console.log(`[SKIP MISSING] ${label}`);
+      changes += 1;
       continue;
     }
-    const raw = fs.readFileSync(livePath, 'utf8');
-    const normalized = unrenderFn ? unrenderFn(raw) : raw;
-    const data = Buffer.from(normalized, 'utf8');
-    if (fs.readFileSync(repoPath).equals(data)) {
-      continue;
-    }
-    console.log(`${dryRun ? '[DRY-RUN] ' : ''}EXPORT ${livePath} -> ${path.relative(ROOT, repoPath)}`);
-    if (!dryRun) {
-      fs.writeFileSync(repoPath, data);
-    }
-    exported += 1;
+    const normalize = unrenderFn ?? (text => text);
+    const current = normalize(expectedBytes.toString('utf8'));
+    const candidate = normalize(fs.readFileSync(livePath, 'utf8'));
+    if (current === candidate) continue;
+    console.log(`[PROPOSAL] ${label}`);
+    process.stdout.write(unifiedDiff(current, candidate, `rendered:${label}`, `live:${label}`)
+      || '[Line ending differs]\n');
+    changes += 1;
   }
-  if (exported === 0) {
-    console.log('Repo already matches live managed files.');
-  }
-  return 0;
+  console.log(changes ? 'Review only. No source files changed.' : 'Repo already matches live managed files.');
+  return changes ? 1 : 0;
 }
 
 function usage() {
@@ -614,7 +703,7 @@ function main(argv = process.argv.slice(2)) {
     return;
   }
 
-  const mappingPath = parsed.values.mapping ? path.resolve(parsed.values.mapping) : DEFAULT_MAPPING;
+  const mappingPath = parsed.values.mapping === undefined ? DEFAULT_MAPPING : expand(parsed.values.mapping);
   if (!fs.existsSync(mappingPath)) {
     console.error(
       `Mapping file not found: ${mappingPath}\nCopy local.mapping.example.json to local.mapping.json first.`,
@@ -622,7 +711,7 @@ function main(argv = process.argv.slice(2)) {
     process.exit(1);
   }
 
-  const manifest = loadJson(MANIFEST_PATH);
+  const manifest = loadManifest();
   const mapping = loadJson(mappingPath);
   const dryRun = Boolean(parsed.values['dry-run']);
 
@@ -632,11 +721,15 @@ function main(argv = process.argv.slice(2)) {
   } else if (action === 'apply') {
     code = cmdApply(manifest, mapping, dryRun);
   } else {
-    code = cmdExport(manifest, mapping, dryRun);
+    code = cmdExport(manifest, mapping);
   }
-  process.exit(code);
+  process.exitCode = code;
 }
 
 if (process.argv[1] && safeRealpath(process.argv[1]) === safeRealpath(fileURLToPath(import.meta.url))) {
-  main();
+  try { main(); }
+  catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
 }

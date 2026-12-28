@@ -1,11 +1,13 @@
 ---
 name: godot-squad-protocol
-description: "Godot 游戏开发小队的协作增量规范（叠加于 squad-orchestration 之上）。定义游戏制作人（总控 Coordinator）与 5 个 Godot 专职岗位的分工边界、垂直切片节奏、Batch 0 契约写锁、黑板结构、四层质量门禁与 Owner 试玩门禁。用于 Godot 游戏项目的需求统筹、拆批、冻结与交付；不替代 squad-orchestration 的运行配置核验与现场保护底座。"
+description: 仅在 Orca 固定 Bot 已接管的 Godot 制作任务中使用，安排垂直切片、公共契约、分层验收和试玩。
 ---
 
-# Godot 游戏小队协作协议
+# Orca 游戏制作流程
 
-本 Skill 叠加于 `squad-orchestration` 之上生效。所有跨岗位派发、续接、Coordinator 单侧四项运行配置 `preflight` 与签收前复核（`agent`/`provider`/`model`/`effort`）、停写冻结、独立 Cross Review、熔断暂停与未提交交付铁律均以 `squad-orchestration` 为权威底座；本协议仅补充 Godot 游戏研发的特化规则，详细门禁清单见[Godot 质量门禁与防冲突细则](references/godot-gates.md)。
+先确认当前任务由 Orca 固定 Bot 管理。独立客户端的个人小队和项目小队使用各自的原生流程，到此停止读取本协议。
+
+在 Orca 中，跨岗派发、配置核验、暂停和交接沿用 `squad-orchestration`。只评方案时，按同一版原稿独立复核，不要求工程运行、导出或试玩证据。获准实施后再按下列规则和[质量检查清单](references/godot-gates.md)验收。
 
 ## 1. 固定岗位编制与边界
 
