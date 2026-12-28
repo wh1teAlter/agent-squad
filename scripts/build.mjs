@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
-import { ROOT, read, skillFiles, checkSkillHeader, loadManifest, selectTeam, nativeName, job, coordination, orcaSoul } from './definitions.mjs';
+import { ROOT, read, skillFiles, checkSkillHeader, loadManifest, selectTeam, nativeName, job, coordination, orcaRoles, orcaSoul } from './definitions.mjs';
 
 const shared = ['codex', 'antigravity'];
 const releaseStatus = manifest => manifest.version.includes('-') ? 'preview' : 'stable';
@@ -48,22 +49,33 @@ function writeOutput(destination, sources) {
 
 const json = data => JSON.stringify(data, null, 2) + '\n';
 
+// Disclose non-document files without guessing which languages an app can run.
+function importGuide(text, sources) {
+  const review = [...sources.keys()].filter(file =>
+    /^(?:payload\/[^/]+\/)?skills\//.test(file) && (!file.endsWith('.md') || file.includes('/scripts/')));
+  if (!review.length) return text;
+  return text + '\n## 导入前核对技能脚本和其他附件\n\n' +
+    '下面列出包内脚本目录及非 Markdown 文件。只处理所选团队和客户端的文件。导入时不运行脚本，执行须另行授权。\n\n' +
+    review.map(file => '- ' + JSON.stringify(file)).join('\n') + '\n';
+}
+
 // Compatibility artifacts only. No local mapping, account, user name override or live Bot.
-export function buildOrcaPreview(destination) {
-  const manifest = loadManifest();
+export function buildOrcaPreview(destination, squadId) {
+  const manifest = loadManifest(squadId);
   const sources = new Map();
-  for (const role of manifest.roles) {
-    if (!manifest.squads.some(s => s.id === role.squad && s.orcaProfile)) continue;
+  for (const role of orcaRoles(manifest)) {
     const { slug, squad, defaultName, aliases = [], kind, purpose, recommendedSkills = [] } = role;
-    sources.set(`${role.path}/role.json`, json({ slug, squad, defaultName, aliases, kind, purpose, recommendedSkills }));
-    sources.set(`${role.path}/SOUL.md`, orcaSoul(manifest, role));
+    sources.set(`roles/${slug}/role.json`, json({ slug, squad, defaultName, aliases, kind, purpose, recommendedSkills }));
+    sources.set(`roles/${slug}/SOUL.md`, orcaSoul(manifest, role));
     const memory = `${role.path}/memory/engineering-principles.md`;
-    if (fs.existsSync(path.join(ROOT, memory))) sources.set(memory, read(memory));
+    if (fs.existsSync(path.join(ROOT, memory))) sources.set(`roles/${slug}/memory/engineering-principles.md`, read(memory));
   }
+  assert.ok(sources.size, 'No selected squad has an Orca adapter');
   writeOutput(destination, sources);
 }
 
 function renderProfile(manifest, id, personal = false) {
+  assert.ok(id ?? manifest.defaultProfile, 'Choose a profile ID when a squad has multiple profiles');
   const { profile, team, lead, specialists } = selectTeam(manifest, id ?? manifest.defaultProfile);
   const delivery = profile.mode === 'delivery';
   const files = [];
@@ -117,10 +129,11 @@ ${job(role, profile.mode)}
       markdown(agent, `mainAgent: ${main}\nsubagent: ${!main}\ntools: [${agTools}]\ncommandExecutionPolicy: "off"`));
   }
 
-  for (const skill of profile.coreSkills ?? []) {
-    for (const file of skillFiles(manifest.skills.find(s => s.name === skill))) {
-      const source = `skills/${skill}/${file}`;
-      const bytes = read(source, null);
+  for (const name of profile.coreSkills ?? []) {
+    const skill = manifest.skills.find(s => s.name === name);
+    for (const file of skillFiles(skill)) {
+      const source = `skills/${name}/${file}`;
+      const bytes = read(`${skill.path}/${file}`, null);
       add(source, `.agents/${source}`, shared, bytes);
       add(source, `.claude/${source}`, ['claude'], bytes);
     }
@@ -134,8 +147,8 @@ ${job(role, profile.mode)}
 }
 
 // Plain documents for hosts with no known role format. No client paths or implicit grants.
-export function buildPortable(destination) {
-  const manifest = loadManifest();
+export function buildPortable(destination, squadId) {
+  const manifest = loadManifest(squadId);
   const sources = new Map();
   const index = [`# Agent Squad · ${manifest.version}`,
     '在新会话中选一份团队文档，连同需求、授权与验收标准交给当前应用。只加载选中的团队。'];
@@ -155,10 +168,9 @@ export function buildPortable(destination) {
     const methods = [];
     for (const name of profile.coreSkills ?? []) {
       const skill = manifest.skills.find(sk => sk.name === name);
-      methods.push(`- [${name}](../${skill.path}/SKILL.md)` + (skill.description ? ` · ${skill.description}` : ''));
+      methods.push(`- [${name}](../skills/${name}/SKILL.md)` + (skill.description ? ` · ${skill.description}` : ''));
       for (const rel of skillFiles(skill)) {
-        const source = `${skill.path}/${rel}`;
-        sources.set(source, read(source, null));
+        sources.set(`skills/${name}/${rel}`, read(`${skill.path}/${rel}`, null));
       }
     }
     if (methods.length) sections.push('## 可用方法\n\n按需阅读正文和其中要求的附件。缺少资料时列出未核对项。\n\n' + methods.join('\n'));
@@ -169,13 +181,13 @@ export function buildPortable(destination) {
     sources.set(file, sections.join('\n\n') + '\n');
   }
   index.push('如应用只支持附件，请一并提供所选团队引用的技能正文与清单。无需写入应用配置。升级时换用新版目录，停用时解除引用，保留个人改动。');
-  sources.set('IMPORT.md', index.join('\n\n') + '\n');
+  sources.set('IMPORT.md', importGuide(index.join('\n\n') + '\n', sources));
   writeOutput(destination, sources);
 }
 
-export function build(destination, id) {
-  const { bundle, sources } = renderProfile(loadManifest(), id);
-  sources.set('IMPORT.md', read('PROJECT.md'));
+export function build(destination, id, squadId) {
+  const { bundle, sources } = renderProfile(loadManifest(squadId), id);
+  sources.set('IMPORT.md', importGuide(read('PROJECT.md'), sources));
   // Write the manifest last. An interrupted output cannot be imported.
   sources.set('bundle.json', json(bundle));
   writeOutput(destination, sources);
@@ -183,8 +195,8 @@ export function build(destination, id) {
 }
 
 // Personal bundles contain only portable files. Installation is a separate, authorized step.
-export function buildPersonal(destination) {
-  const manifest = loadManifest();
+export function buildPersonal(destination, squadId) {
+  const manifest = loadManifest(squadId);
   const sources = new Map();
   const targets = new Map();
   const profiles = [];
@@ -203,7 +215,6 @@ export function buildPersonal(destination) {
   for (const { id } of manifest.profiles) {
     const { bundle, sources: rendered, entry } = renderProfile(manifest, id, true);
     const name = `squad-${id}`;
-    assert.ok(!manifest.skills.some(s => s.name === name), `Entry conflicts with skill: ${name}`);
     const description = `用户明确请求${bundle.when}时使用。只在当前根会话组织工作，已受委派时不启动。`;
     const text = `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n${entry}\n`;
     checkSkillHeader(text, name);
@@ -220,26 +231,30 @@ export function buildPersonal(destination) {
     scope: 'personal', status: releaseStatus(manifest), sourceVersion: manifest.version,
     profiles, files: [...targets.values()],
   };
-  sources.set('IMPORT.md', read('PERSONAL.md'));
+  sources.set('IMPORT.md', importGuide(read('PERSONAL.md'), sources));
   sources.set('bundle.json', json(bundle));
   writeOutput(destination, sources);
   return bundle;
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  assert.ok(process.argv.length === 3 || process.argv.length === 4,
-    'Usage: node scripts/build.mjs <new-directory> [profile-id|--personal|--portable|--orca-preview]');
-  if (process.argv[3] === '--portable') {
-    buildPortable(process.argv[2]);
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: {
+    squad: { type: 'string' }, personal: { type: 'boolean' }, portable: { type: 'boolean' }, 'orca-preview': { type: 'boolean' },
+  } });
+  const [destination, id] = positionals;
+  assert.ok(destination && positionals.length + [values.personal, values.portable, values['orca-preview']].filter(Boolean).length <= 2,
+    'Usage: node scripts/build.mjs <new-directory> [profile-id|--personal|--portable|--orca-preview] [--squad <id>]');
+  if (values.portable) {
+    buildPortable(destination, values.squad);
     console.log('Portable Markdown teams prepared. No client was configured.');
-  } else if (process.argv[3] === '--personal') {
-    const bundle = buildPersonal(process.argv[2]);
+  } else if (values.personal) {
+    const bundle = buildPersonal(destination, values.squad);
     console.log(`${bundle.profiles.length} personal entries, ${bundle.files.length} targets prepared. No client was configured.`);
-  } else if (process.argv[3] === '--orca-preview') {
-    buildOrcaPreview(process.argv[2]);
+  } else if (values['orca-preview']) {
+    buildOrcaPreview(destination, values.squad);
     console.log('Orca role preview prepared. No Bot was configured.');
   } else {
-    const { profile, files } = build(process.argv[2], process.argv[3]);
+    const { profile, files } = build(destination, id, values.squad);
     console.log(`${profile}: ${files.length} project paths prepared. No client was configured.`);
   }
 }

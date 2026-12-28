@@ -27,7 +27,7 @@ function pack(folder, label) {
     const stat = fs.lstatSync(file);
     if (stat.isDirectory()) return false;
     assert.ok(stat.isFile() && !/[\r\n]/.test(name), `Unexpected package member: ${name}`);
-    fs.chmodSync(file, name.endsWith('.mjs') ? 0o755 : 0o644);
+    fs.chmodSync(file, 0o644);
     fs.utimesSync(file, 946684800, 946684800);
     return true;
   }).map(name => folder + '/' + name);

@@ -12,9 +12,25 @@ export function read(source, encoding = 'utf8') {
   return fs.readFileSync(file, encoding);
 }
 
+// Markdown destinations in inline links, images and reference definitions.
+function* localLinks(text) {
+  // Start at the destination, since link labels may contain brackets or newlines.
+  // A quoted definition and its destination may be on separate lines.
+  const unquoted = text.replace(/^[ \t>]+/gm, '');
+  const links = /(?:\]\(|^\[[^\]\r\n]+\]:)\s*(?:<([^>\r\n]+)>|([^\s)]+))/gm;
+  for (const [, wrapped, plain] of unquoted.matchAll(links)) {
+    const target = wrapped ?? plain;
+    if (!/^(?:https?:\/\/|#)/i.test(target)) yield target;
+  }
+}
+
 export function content(source) {
   const text = read(source).trim();
   assert.ok(text, `Empty source: ${source}`);
+  // Only skill directories travel intact. Embedded text has no stable base path.
+  for (const target of localLinks(text)) {
+    assert.fail(`Embedded local link in ${source}: ${target}. Put attachments inside a skill.`);
+  }
   return text;
 }
 
@@ -33,39 +49,52 @@ export function checkSkillHeader(text, name) {
 }
 
 // One checked source for native packages, portable teams and Orca copies.
-export function skillFiles({ name: skill, publicFiles }) {
+export function skillFiles({ name: skill, path: source, publicFiles }) {
   assert.ok(Array.isArray(publicFiles) && publicFiles.includes('SKILL.md'), `Missing public file list: ${skill}`);
-  const folder = path.join(ROOT, 'skills', skill);
-  assert.equal(fs.realpathSync(folder), folder);
+  const folder = path.join(ROOT, source);
+  assert.ok(folder.startsWith(ROOT + path.sep) && fs.realpathSync(folder) === folder, `Invalid skill directory: ${source}`);
   const entries = fs.readdirSync(folder, { recursive: true, withFileTypes: true });
   assert.ok(entries.every(e => e.isDirectory() || e.isFile()), `Unexpected link in ${skill}`);
   const paths = entries.filter(e => e.isFile()).map(e =>
     path.relative(folder, path.join(e.parentPath, e.name)).split(path.sep).join('/'));
   assert.deepEqual(paths.sort(), [...publicFiles].sort(), `Check the public file list of ${skill}`);
-  // A packaged reference must be reachable from the skill, including nested checklists.
-  const reachable = new Set(['SKILL.md']);
-  for (const file of reachable) {
+  // Check every Markdown file, then follow links from the entry to detect orphaned checklists.
+  const links = new Map();
+  for (const file of paths) {
     if (!file.endsWith('.md')) continue;
-    for (const [, ref] of read(`skills/${skill}/${file}`).matchAll(/\]\(([^)]+)\)/g)) {
-      if (/^(?:https?:|#)/.test(ref)) continue;
+    const targets = [];
+    for (const ref of localLinks(read(`${source}/${file}`))) {
       const target = path.posix.join(path.posix.dirname(file), ref);
-      assert.ok(paths.includes(target), `Missing link target: ${ref}`);
-      reachable.add(target);
+      assert.ok(!path.posix.isAbsolute(ref) && paths.includes(target), `Missing link target: ${ref} in ${source}/${file}`);
+      targets.push(target);
     }
+    links.set(file, targets);
   }
+  const reachable = new Set(['SKILL.md']);
+  for (const file of reachable) for (const target of links.get(file) ?? []) reachable.add(target);
   for (const file of paths) {
     if (file.startsWith('references/')) assert.ok(reachable.has(file), `Unlinked reference: ${file}`);
   }
-  checkSkillHeader(read(`skills/${skill}/SKILL.md`), skill);
+  checkSkillHeader(read(`${source}/SKILL.md`), skill);
   return paths;
 }
 
 function unique(values, label) {
-  assert.ok(Array.isArray(values) && new Set(values).size === values.length, `Invalid or duplicate ${label}`);
-  for (const id of values) assert.match(id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/, `Invalid ${label}: ${id}`);
+  assert.ok(Array.isArray(values), `Invalid ${label} list`);
+  const seen = new Set();
+  for (const id of values) {
+    assert.match(id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/, `Invalid ${label}: ${id}`);
+    assert.ok(!seen.has(id), `Found duplicate ${label}: ${id}`);
+    seen.add(id);
+  }
 }
 
-export const nativeName = role => role.nativeName ?? `squad-${role.slug}`;
+export const nativeName = role => role.nativeName ?? `squad-${role.squad}-${role.slug}`;
+
+export function orcaRoles(manifest) {
+  const teams = new Set(manifest.squads.filter(s => s.orcaProfile).map(s => s.id));
+  return manifest.roles.filter(role => teams.has(role.squad));
+}
 
 export function selectTeam(manifest, id) {
   const profile = manifest.profiles.find(p => p.id === id);
@@ -85,28 +114,63 @@ export function selectTeam(manifest, id) {
   return { profile, team, lead, specialists };
 }
 
-export function loadManifest() {
-  const m = JSON.parse(read('squad.manifest.json'));
-  assert.equal(m.schemaVersion, 3, 'Expected schemaVersion 3. Use the scripts from the same release.');
-  assert.ok(m.squads?.length && m.roles?.length && m.profiles?.length, 'Missing squads, roles or profiles');
+// Directory ownership determines every source path. Never use a contributor's
+// relative path or team membership to look outside the selected squad.
+export function loadManifest(only) {
+  const root = JSON.parse(read('squad.manifest.json'));
+  assert.equal(root.schemaVersion, 4, 'Expected schemaVersion 4. Use the scripts from the same release.');
+  const m = { ...root, squads: [], roles: [], profiles: [], skills: [] };
   assert.match(m.version, /^\d+\.\d+\.\d+(?:-[0-9a-z.-]+)?$/i, 'Invalid version');
-  unique(m.squads.map(s => s.id), 'squad');
-  unique(m.roles.map(r => r.slug), 'role');
+  const shared = new Map();
+  for (const sk of root.skills ?? []) {
+    assert.ok(['shared', 'maintenance'].includes(sk.scope), `Invalid root skill: ${sk.name}`);
+    const skill = { ...sk, path: `skills/${sk.name}`, squads: [] };
+    m.skills.push(skill);
+    if (sk.scope === 'shared') shared.set(sk.name, skill);
+  }
+  const folder = path.join(ROOT, 'squads');
+  assert.equal(fs.realpathSync(folder), folder);
+  const ids = only === undefined ? fs.readdirSync(folder).filter(s => !s.startsWith('.')).sort() : [only];
+  unique(ids, 'squad');
+  assert.ok(ids.length, 'No squads found');
+  for (const id of ids) {
+    const base = `squads/${id}`;
+    const { roles, profiles, skills = [], sharedSkills = [], ...team } = JSON.parse(read(`${base}/squad.json`));
+    assert.ok(!('id' in team), `Squad ID is the directory name: ${id}`);
+    assert.ok(Array.isArray(roles) && roles.length && Array.isArray(profiles) && profiles.length, `Missing roles or profiles: ${id}`);
+    m.squads.push({ ...team, id });
+    unique(sharedSkills, 'shared skill');
+    for (const name of sharedSkills) {
+      const skill = shared.get(name);
+      assert.ok(skill, `Unknown shared skill: ${name}`);
+      skill.squads.push(id);
+    }
+    for (const sk of skills) {
+      assert.ok(!('path' in sk || 'squads' in sk || 'scope' in sk), `Skill ownership is local: ${sk.name}`);
+      m.skills.push({ ...sk, path: `${base}/skills/${sk.name}`, squads: [id] });
+    }
+    unique(roles.map(r => r.slug), `role in ${id}`);
+    for (const role of roles) {
+      assert.ok(!('squad' in role || 'path' in role), `Role ownership is local: ${role.slug}`);
+      m.roles.push({ ...role, squad: id, path: `${base}/roles/${role.slug}` });
+    }
+    for (const p of profiles) {
+      assert.ok(!('squad' in p), `Profile ownership is local: ${p.id}`);
+      assert.match(p.workflow, /^workflows\/[a-z0-9-]+\.md$/);
+      m.profiles.push({ ...p, squad: id, workflow: `${base}/${p.workflow}` });
+    }
+  }
+  // Native profiles and the legacy Orca mapping each have a flat public namespace.
+  unique(orcaRoles(m).map(r => r.slug), 'Orca role');
   unique(m.roles.map(nativeName), 'native role name');
   unique(m.skills.map(s => s.name), 'skill');
   unique(m.profiles.map(p => p.id), 'profile');
   for (const sk of m.skills) {
-    assert.equal(sk.path, `skills/${sk.name}`);
-    unique(sk.squads, 'skill membership');
     if ('orca' in sk) assert.equal(typeof sk.orca, 'boolean', `Invalid Orca flag: ${sk.name}`);
-    if (sk.scope === 'maintenance') assert.ok(!sk.orca && !sk.squads.length, 'Maintenance is opt-in only');
-    else assert.ok(sk.squads.length, `Missing squad for skill: ${sk.name}`);
-    for (const id of sk.squads) assert.ok(m.squads.some(s => s.id === id), `Unknown skill squad: ${id}`);
+    if (sk.scope === 'maintenance') assert.ok(!sk.orca, 'Maintenance is opt-in only');
   }
   for (const role of m.roles) {
     assert.match(nativeName(role), /^squad-/, 'Native role name must start with squad-');
-    assert.ok(m.squads.some(s => s.id === role.squad), `Unknown role squad: ${role.slug}`);
-    assert.equal(role.path, `roles/${role.slug}`);
     assert.ok(['specialist', 'coordinator'].includes(role.kind), `Invalid role kind: ${role.slug}`);
     assert.ok(role.defaultName?.trim() && role.purpose?.trim(), `Incomplete role: ${role.slug}`);
     for (const flag of ['mayEdit', 'implementation']) {
@@ -130,14 +194,16 @@ export function loadManifest() {
     assert.ok(`squad-${p.id}`.length <= 64, `Skill name too long: ${p.id}`);
     selectTeam(m, p.id);
     assert.ok(['plan', 'delivery'].includes(p.mode) && p.when?.trim(), `Invalid profile: ${p.id}`);
-    assert.match(p.workflow, /^workflows\/[a-z0-9-]+\.md$/);
+    assert.ok(!['personal', 'portable', 'maintenance', 'agent-squad-maintenance'].includes(p.id), `Reserved package name: ${p.id}`);
+    assert.ok(!m.skills.some(s => s.name === `squad-${p.id}`), `Entry conflicts with skill: squad-${p.id}`);
     unique(p.coreSkills ?? [], 'core skill');
     for (const name of p.coreSkills ?? []) {
       const sk = m.skills.find(s => s.name === name);
       assert.ok(sk?.squads.includes(p.squad) && Array.isArray(sk.publicFiles) && sk.publicFiles.includes('SKILL.md'), `Invalid core skill: ${name}`);
     }
   }
-  selectTeam(m, m.defaultProfile);
+  if (m.profiles.length === 1) m.defaultProfile = m.profiles[0].id;
+  else if (only !== undefined) m.defaultProfile = undefined;
   return m;
 }
 
@@ -157,7 +223,7 @@ export function orcaSoul(manifest, role) {
   const parts = [`# ${role.defaultName}`, job(role, 'delivery')];
   if (role.kind === 'coordinator') {
     const { profile } = selectTeam(manifest, team.orcaProfile);
-    parts.push(coordination(profile), content(`hosts/orca/${team.id}.md`));
+    parts.push(coordination(profile), content(`squads/${team.id}/hosts/orca.md`));
   } else {
     parts.push('运行配置由总控核验。按授权范围工作，不转派，不自审。提交、推送或发布须另获用户明确授权。收到暂停要求立即停止，向委派人回报。');
   }

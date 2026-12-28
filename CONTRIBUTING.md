@@ -1,0 +1,65 @@
+# 贡献一支小队
+
+每个 `squads/<id>/` 目录维护一支小队。目录名就是小队 ID。普通贡献只需新增或修改自己的目录。无需改根清单、构建脚本、客户端配置或其他小队。发布包由同一套脚本生成。
+
+## 最小示例
+
+创建 `squads/docs/squad.json`，定义一支只读的文档评审队。主编组织评审，编辑给出建议，核查员独立复核。
+
+```json
+{
+  "name": "文档小队",
+  "coordinator": "lead",
+  "roles": [
+    { "slug": "lead", "kind": "coordinator", "defaultName": "主编", "purpose": "确定读者、范围和验收标准。" },
+    { "slug": "editor", "kind": "specialist", "defaultName": "编辑", "purpose": "从读者视角评估步骤是否完整。" },
+    { "slug": "reviewer", "kind": "specialist", "defaultName": "核查员", "purpose": "对照原始材料独立核查编辑建议。" }
+  ],
+  "profiles": [
+    { "id": "docs-review", "when": "文档小队评审使用说明", "mode": "plan", "workflow": "workflows/review.md" }
+  ]
+}
+```
+
+在 `squads/docs/` 下补齐以下四个文件。右列可直接作为示例正文。
+
+| 文件 | 正文 |
+|---|---|
+| `roles/lead/SOUL.md` | 先确定读者和要完成的操作。缺少原始依据时说明限制，不代写评审意见。 |
+| `roles/editor/SOUL.md` | 按首次使用的顺序查找遗漏的前提、跳步和歧义，逐条给出原句、影响和建议。 |
+| `roles/reviewer/SOUL.md` | 独立对照原稿与获准查阅的资料，找出会误导读者的建议。区分事实错误和表达偏好。 |
+| `workflows/review.md` | 主编把原稿交给编辑，再把同版原稿和建议交给核查员。发现事实错误时退回编辑，修订后再次核对。最终列出已核实的建议和未决事项。 |
+
+此时可以直接让能读仓库的应用“读取 IMPORT.md，请文档小队评审这份使用说明，给出修改建议并独立复核”。只提供文档时，使用下面的 Portable 预览。
+
+## 先单独预览，再检查共存
+
+在仓库根目录使用 Node.js 24。`OUTPUT` 指向已有的仓外工作目录，输出子目录必须尚不存在。命令不会向客户端安装文件。
+
+```sh
+node scripts/build.mjs "${OUTPUT:?}/docs-portable" --portable --squad docs
+node scripts/build.mjs "${OUTPUT:?}/docs-personal" --personal --squad docs
+node scripts/build.mjs "${OUTPUT:?}/docs-project" docs-review --squad docs
+node scripts/check.mjs
+node scripts/build.mjs "${OUTPUT:?}/all-personal" --personal
+```
+
+前三条只加载 `docs` 和共用材料。检查 `teams/docs-review.md` 以及两个原生预览的 `bundle.json`，确认只有本队岗位、预期附件与权限。最后两条检查全仓，并核对原有小队的目标文件和摘要没有意外变化。提交评审时附上可复现的自然语言请求、预期交付和已做的检查。只生成预览时，请标明尚未在客户端实测。
+
+## 怎样保持隔离
+
+- **岗位**。`slug` 在队内唯一。新岗位默认生成 `squad-<队名>-<slug>`。旧版已公开的名字用 `nativeName` 保留。客户端岗位名、场景 ID 和公开技能名各自需要全仓唯一。已接入 Orca 的队伍还要保持旧映射键 `slug` 互不冲突。
+- **入口**。名称使用小写英文、数字和单连字符。场景 ID 最长 58 个字符，建议带队名前缀。`personal`、`portable`、`maintenance`、`agent-squad-maintenance` 留给发布包。`specialists` 省略时选本队所有专岗，也可列出本队的部分岗位。不同场景共用同一安装目标时，内容必须一致。
+- **权限**。`plan` 只读。`delivery` 中只有标明 `mayEdit: true` 的专岗可以申请修改明确授权的文件。额外实施职责写在本岗 `implementation.md`，同时声明 `implementation: true`。工具执行仍受宿主限制。
+- **方法**。专用技能与附件放在队内 `skills/<名称>/`，在本队 `skills` 列出 `name` 和 `publicFiles`，需要随场景分发的加入 `coreSkills`。使用相对链接。不要引用其他小队的文件或建立软链。可参考 [Godot 清单](squads/godot/squad.json)。
+- **共享**。所有队使用根目录的 [COORDINATION.md](COORDINATION.md)。只有本队 `sharedSkills` 明确选择的根级共享技能才可引用。仅在需要 Orca 时添加 `orcaProfile` 和本队的 `hosts/orca.md`。修改共享规则、适配器或既有公共名称时，请单独说明受影响的团队及回退办法。
+
+岗位、实施补充、流程、共用规则和宿主说明会嵌入不同位置，不能在这些正文中引用本地文件链接。可用网页链接或文内锚点。将必需资料移入完整的技能目录，保持 `SKILL.md` 和附件之间的相对路径。提交技能脚本时写清用途、所需权限和风险。安装时核对包内文件，执行须另行授权。
+
+同队的个人场景会共用 Antigravity 主角色文件。如果两个场景只有触发词不同，主角色正文也会不同，整合个人包会报告冲突。现阶段建议把同队同权限的请求合并为一个清晰的入口。不要覆盖已有目标或放宽工具权限。
+
+## 从 3.0.0 的自定义源码迁移
+
+1. 保留旧源码和预览。在新队目录的 `squad.json` 中写入原队信息，去掉 `id`，把同队 `roles`、`profiles`、专用 `skills` 放进来。移除由目录决定的 `squad`、`squads`、`scope` 和 `path`。用 `sharedSkills` 按名称选用共享项。保留已安装的 `nativeName`，旧清单未写明时填原来的 `squad-<slug>`。
+2. 将本队的岗位、工作流和专用技能目录移到队内，`workflow` 仍写 `workflows/<名称>.md`。如有 Orca 补充，将旧 `hosts/orca/<队名>.md` 移到本队 `hosts/orca.md`。旧 Bot、私人映射和本地备份留在原处。
+3. 用同版脚本和维护技能重建预览并比较安装清单。核对权限、正文和附件后再决定是否升级。不要提交生成包、安装记录、账号、私人映射或真实业务资料。

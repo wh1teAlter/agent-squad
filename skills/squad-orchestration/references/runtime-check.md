@@ -26,7 +26,8 @@
 
 1. **派发前（总控跑 1 次 `preflight`）**：
    - 自动读取当前对话的 4 项配置与当前上下文用量（`callerContext`），核对本机活跃账号与默认 `provider`；
-   - 准备复用原对话（传 `--session`）时，检查工作区归属、当前未在运行、4 项配置与 `resumeCursor`/`rollout` 一致且空闲未超过 45 分钟（`< 2700` 秒）→ 通过返回 `HOT_RESUME`，过期或不符自动转为新开；
+   - 复用原对话（传 `--session`）要求 Bot 和会话的本地工作区明确且一致。最后一回合须已结束（`settled`），结束时间有效且不晚于当前时间。缺少这些依据、工作区不符或仍在运行时停止派发。不能用记录更新时间证明已停写。
+   - Codex 还要核对本机最新回合日志。日志未结束、缺少关键记录或与会话记录矛盾时停止派发。确认回合结束后，4 项配置符合预期且空闲少于 2700 秒时返回 `HOT_RESUME`。过期或已结束的旧会话与目标配置不匹配时才选择新会话。
    - 新开专职 Bot 时查 `profile-state.db` 默认设置 → 全匹配返回 `SEND_NEW`，否则返回 `EXPLICIT_LAUNCH` 及精确的 `orca agent launch` 参数；
    - 启动 Worker 时返回 `WORKER_START` 及对应引擎的 `worker-start` 参数。
 2. **派发时（只发业务内容）**：按 `preflight` 返回的参数直接发送业务任务，不附带配置检查命令，不发探测消息，也不要求对方读取本 Skill。
@@ -36,7 +37,7 @@
 
 ## 本地只读脚本用法与上下文用量读取
 
-从已加载 `SKILL.md` 所在目录定位 `scripts/runtime_inspect.mjs`（零第三方依赖 Node.js ESM，需 **Node.js 24**，支持本机 macOS Orca 的 `codex`、`antigravity`、`claude`）：
+从已加载 `SKILL.md` 所在目录定位 `scripts/runtime_inspect.mjs`。需 **Node.js 24**，支持本机 macOS Orca 的 `codex`、`antigravity`、`claude`。请保留随技能分发的 `scripts/vendor/smol-toml.cjs`，无需安装 npm 依赖。检查 Codex 时只采用 TOML 顶层的 `model_provider`。配置文件不存在或顶层未声明时采用默认值，解析失败时阻断。
 
 ~~~sh
 # 1. 派发给专职 Bot 前检查（新开或 45 分钟内复用；轻量任务可加 --effort high）

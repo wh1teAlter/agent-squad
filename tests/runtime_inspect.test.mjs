@@ -781,6 +781,66 @@ function defaultAccounts(codexAcctId = uid()) {
 }
 
 describe('runtime_inspect preflight', () => {
+  it('requires a confirmed owner and settled turn, even with a recent updatedAt', t => {
+    const fx = makePreflightFixture();
+    t.after(fx.cleanup);
+    const now = 1_800_000_000_000;
+    const bot = { id: uid(), name: 'Reviewer', agent: 'claude', folderWorkspaceId: uid(),
+      launch: { model: 'review-model', options: { effort: 'high' } } };
+    fx.putBots([bot]);
+    const opts = { platform: 'darwin', dbPath: fx.sessionDbPath, profileDbPath: fx.profileDbPath,
+      now, env: {}, supportDir: fx.root, getAccountState: defaultAccounts };
+    const args = { agent: 'claude', provider: 'system', model: 'review-model', effort: 'high',
+      targetBot: bot.name, session: uid() };
+    const rec = {
+      provider: 'claude', location: { executionHostId: 'local', workspaceId: `folder:${bot.folderWorkspaceId}` },
+      options: { model: args.model, effort: args.effort }, launchedAccount: { route: 'system' },
+      providerHandleChain: [{ handle: { provider: 'claude', sessionId: uid() } }],
+      updatedAt: now - 1000, lastTurn: { state: 'settled', at: now - 1000 },
+    };
+    const run = (patch = {}) => {
+      fx.putSession(args.session, { ...rec, ...patch });
+      return preflightDispatch(args, opts).action;
+    };
+    assert.throws(() => preflightDispatch(args, opts), Block);
+    assert.throws(() => run({ location: { executionHostId: 'local' } }), Block);
+    for (const lastTurn of [null, { state: 'pending', at: now }, { at: now },
+      { state: 'settled' }, { state: 'settled', at: now + 1 }, { state: 'settled', at: 0 }]) {
+      assert.throws(() => run({ lastTurn }), Block);
+    }
+    for (const seconds of [2699, 2700, 2701]) {
+      assert.equal(run({ lastTurn: { state: 'settled', at: now - seconds * 1000 } }),
+        seconds < 2700 ? 'HOT_RESUME' : 'SEND_NEW');
+    }
+    assert.throws(() => preflightDispatch(args, { ...opts, env: { ORCA_AGENT_SESSION_ID: args.session } }), /calling session/);
+    fx.putBots([{ ...bot, folderWorkspaceId: null }]);
+    assert.throws(() => run(), Block);
+  });
+
+  it('reads the TOML root, ignores examples and blocks ambiguous provider data without logging it', t => {
+    const fx = makePreflightFixture();
+    t.after(fx.cleanup);
+    const account = uid();
+    const opts = { platform: 'darwin', supportDir: fx.root, env: {}, getAccountState: () => defaultAccounts(account) };
+    const run = provider => preflightDispatch({ targetWorker: true, agent: 'codex', model: 'model-x', effort: 'high', provider }, opts);
+    for (const text of [
+      '"model_provider" = "work"',
+      "'model_provider' = 'work' # top level",
+      'developer_instructions = """\nmodel_provider = "example"\n"""\nmodel_provider = "work"',
+      'model_provider = "work"\n[more]\nmodel_provider = "example"',
+    ]) {
+      const home = fx.writeCodexAccountConfig(account, text);
+      assert.equal(readCodexConfigProvider(home), 'work');
+      assert.equal(run('work').action, 'WORKER_START');
+      for (const wrong of ['openai', 'example']) assert.throws(() => run(wrong), Block);
+    }
+    for (const text of ['model_provider = "private-sample', 'model_provider = false',
+      'model_provider = "work"\nmodel_provider = "private-sample"', 'model_provider = "work"\n[broken']) {
+      fx.writeCodexAccountConfig(account, text);
+      assert.throws(() => run('work'), e => e instanceof Block && !e.message.includes('private-sample'));
+    }
+  });
+
   it('returns SEND_NEW when bot defaults match expected config (accepts bot: prefix)', () => {
     const fx = makePreflightFixture();
     try {
@@ -1210,6 +1270,17 @@ describe('runtime_inspect preflight', () => {
       );
       assert.equal(hotCodex.action, 'HOT_RESUME');
       assert.equal(hotCodex.activeProvider, 'openai');
+      // A settled database row cannot override an incomplete or inconsistent live rollout.
+      const log = fs.readFileSync(codexRollout, 'utf8');
+      const lines = log.trim().split('\n');
+      const unfinished = lines.slice(0, 3).join('\n');
+      for (const stream of [unfinished, unfinished.replace('gpt-6.3-astra', 'different'), lines.slice(0, 2).join('\n')]) {
+        fs.writeFileSync(codexRollout, stream + '\n');
+        assert.throws(() => preflightDispatch({
+          targetBot: 'Kojima桑', session: codexCandSid, agent: 'codex', provider: 'openai', model: 'gpt-6.3-astra', effort: 'xhigh',
+        }, codexOpts), Block);
+      }
+      fs.writeFileSync(codexRollout, log);
 
       // F2c: Active Codex account switched to acctB -> candidate from acctA must NOT hot-resume, falls back to SEND_NEW
       const switchedAcct = defaultAccounts(codexAcctB);

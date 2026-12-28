@@ -21,8 +21,9 @@ test('personal profiles share a user layout without a project rule, settings or 
   const m = loadManifest();
   assert.equal(bundle.scope, 'personal');
   assert.equal(bundle.sourceVersion, m.version);
-  assert.equal(bundle.status, 'stable');
-  assert.equal(fs.readFileSync(path.join(dest, 'IMPORT.md'), 'utf8'), fs.readFileSync(path.join(ROOT, 'PERSONAL.md'), 'utf8'));
+  assert.equal(bundle.status, m.version.includes('-') ? 'preview' : 'stable');
+  const guide = fs.readFileSync(path.join(dest, 'IMPORT.md'), 'utf8');
+  assert.ok(guide.startsWith(fs.readFileSync(path.join(ROOT, 'PERSONAL.md'), 'utf8')));
   assert.deepEqual(buildPersonal(path.join(tmp, 'second')), bundle);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dest, 'bundle.json'))), bundle);
   const byTarget = new Map(bundle.files.map(f => [f.target, f]));
@@ -32,6 +33,7 @@ test('personal profiles share a user layout without a project rule, settings or 
     assert.match(f.target, /^\.(?:codex\/agents\/squad-[\w-]+\.toml|gemini\/config\/agents\/squad-[\w-]+\.md|claude\/agents\/squad-[\w-]+\.md|(?:agents|claude)\/skills\/[\w-]+\/.+)$/);
     assert.ok(!f.target.split('/').includes('..') && !f.target.includes('agent-squad-maintenance'));
     const body = fs.readFileSync(path.join(dest, f.source));
+    if (f.source.includes('/scripts/') || f.source.endsWith('.mjs')) assert.ok(guide.includes(f.source));
     assert.equal(createHash('sha256').update(body).digest('hex'), f.sha256);
     assert.ok(!body.includes(ROOT));
   }
@@ -67,7 +69,7 @@ test('personal profiles share a user layout without a project rule, settings or 
         for (const base of ['.claude', '.agents']) {
           const entry = byTarget.get(`${base}/${rel}`);
           assert.ok(entry.profiles.includes(id));
-          assert.deepEqual(fs.readFileSync(path.join(dest, entry.source)), fs.readFileSync(path.join(ROOT, rel)));
+          assert.deepEqual(fs.readFileSync(path.join(dest, entry.source)), fs.readFileSync(path.join(ROOT, sk.path, file)));
         }
       }
     }
@@ -78,18 +80,18 @@ test('personal profiles share a user layout without a project rule, settings or 
 test('shared personal files have one owner list and a more permissive profile cannot win by order', async t => {
   const tmp = scratch(t);
   const copy = path.join(tmp, 'copy');
-  for (const item of ['scripts/build.mjs','scripts/definitions.mjs','PERSONAL.md','COORDINATION.md','workflows','roles','skills']) {
+  for (const item of ['scripts/build.mjs', 'scripts/definitions.mjs', 'PERSONAL.md', 'COORDINATION.md',
+    'squad.manifest.json', 'skills', 'squads/engineering']) {
     fs.cpSync(path.join(ROOT, item), path.join(copy, item), { recursive: true });
   }
   const { buildPersonal: compile } = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
-  const m = loadManifest();
+  const teamFile = path.join(copy, 'squads/engineering/squad.json');
+  const m = JSON.parse(fs.readFileSync(teamFile));
   // The collision fixture owns both profiles. Other real scenarios may share these roles.
   const primary = m.profiles.find(p => p.id === 'engineering');
   const other = { ...primary, id: 'engineering-extra' };
-  m.defaultProfile = primary.id;
   m.profiles = [primary, other];
-  for (const team of m.squads) delete team.orcaProfile;
-  const write = () => fs.writeFileSync(path.join(copy, 'squad.manifest.json'), JSON.stringify(m));
+  const write = () => fs.writeFileSync(teamFile, JSON.stringify(m));
   write();
   const bundle = compile(path.join(tmp, 'same'));
   const rows = bundle.files.filter(f => f.target === '.claude/agents/squad-frontend-engineer.md');

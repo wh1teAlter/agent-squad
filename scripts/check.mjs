@@ -14,7 +14,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-import { ROOT, loadManifest, skillFiles, job, orcaSoul, coordination } from './definitions.mjs';
+import { ROOT, loadManifest, skillFiles, job, orcaRoles, orcaSoul, coordination } from './definitions.mjs';
 const EXAMPLE_MAPPING = path.join(ROOT, 'local.mapping.example.json');
 const LOCAL_MAPPING = path.join(ROOT, 'local.mapping.json');
 
@@ -55,7 +55,6 @@ const ALLOWED_EMAIL_DOMAINS = new Set([
 
 const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
-const MD_LINK_RE = /\]\(([^)]+)\)/g;
 
 const ALLOWED_ROLE_FILES = new Set([
   'SOUL.md',
@@ -220,54 +219,30 @@ function checkNoStalePyRefs(filePath) {
   }
 }
 
-function isInside(parentDir, childPath) {
-  const rel = path.relative(parentDir, childPath);
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+function checkLayout(manifest) {
+  function check(dir, names, files = false) {
+    const folder = path.join(ROOT, dir);
+    const stat = fs.lstatSync(folder, { throwIfNoEntry: false });
+    if (!stat && !names.length) return;
+    assert.ok(stat?.isDirectory(), `Invalid source directory: ${dir}`);
+    const entries = fs.readdirSync(folder, { withFileTypes: true });
+    assert.ok(entries.every(e => files ? e.isFile() : e.isDirectory()), `Unexpected entry in ${dir}`);
+    assert.deepEqual(entries.map(e => e.name).sort(), [...new Set(names)].sort(), `Check registered files in ${dir}`);
+  }
+  check('skills', manifest.skills.filter(s => s.scope).map(s => s.name));
+  for (const team of manifest.squads) {
+    const base = `squads/${team.id}`;
+    check(`${base}/roles`, manifest.roles.filter(r => r.squad === team.id).map(r => r.slug));
+    check(`${base}/skills`, manifest.skills.filter(s => !s.scope && s.squads.includes(team.id)).map(s => s.name));
+    check(`${base}/workflows`, manifest.profiles.filter(p => p.squad === team.id).map(p => path.basename(p.workflow)), true);
+    check(`${base}/hosts`, team.orcaProfile ? ['orca.md'] : [], true);
+  }
 }
 
 function checkSkills(manifest) {
-  const registeredSkillDirs = new Set(manifest.skills.map(sk => sk.name));
   for (const sk of manifest.skills) {
-    const sdir = path.join(ROOT, sk.path);
-    assert.ok(fs.existsSync(sdir) && fs.lstatSync(sdir).isDirectory(), `Missing skill dir: ${sdir}`);
-    const skillMd = path.join(sdir, 'SKILL.md');
-    assert.ok(fs.existsSync(skillMd) && fs.lstatSync(skillMd).isFile(), `Missing SKILL.md: ${skillMd}`);
     skillFiles(sk);
-    const resolvedSkillDir = fs.realpathSync(sdir);
-    let links = 0;
-    for (const f of walkAll(sdir)) {
-      const lstat = fs.lstatSync(f);
-      assert.ok(!lstat.isSymbolicLink(), `Symlink not allowed inside repo skill: ${f}`);
-      if (!lstat.isFile()) continue;
-      if (f.endsWith('.md')) {
-        const body = fs.readFileSync(f, 'utf8');
-        for (const match of body.matchAll(MD_LINK_RE)) {
-          const target = match[1];
-          if (target.startsWith('http://') || target.startsWith('https://') || target.startsWith('#')) {
-            continue;
-          }
-          const dest = path.resolve(path.dirname(f), target);
-          assert.ok(fs.existsSync(dest), `Broken link ${JSON.stringify(target)} in ${f}`);
-          const realDest = fs.realpathSync(dest);
-          assert.ok(
-            isInside(resolvedSkillDir, realDest) && fs.statSync(realDest).isFile(),
-            `Broken link ${JSON.stringify(target)} in ${f}`,
-          );
-          links += 1;
-        }
-      }
-    }
-    console.log(`[OK] skill ${sk.name}: frontmatter valid, ${links} internal links verified`);
-  }
-
-  // Top-level skills/ whitelist: no unregistered dirs, files, or symlinks
-  for (const entry of fs.readdirSync(path.join(ROOT, 'skills'), { withFileTypes: true })) {
-    assert.ok(!entry.isSymbolicLink(), `Symlink not allowed under skills/: ${entry.name}`);
-    assert.ok(entry.isDirectory(), `Unexpected non-directory entry under skills/: ${entry.name}`);
-    assert.ok(
-      registeredSkillDirs.has(entry.name),
-      `Unregistered directory under skills/: ${entry.name}`,
-    );
+    console.log(`[OK] skill ${sk.name}: frontmatter, public files and internal links verified`);
   }
 
   const inspector = path.join(ROOT, 'skills/squad-orchestration/scripts/runtime_inspect.mjs');
@@ -280,7 +255,6 @@ function checkSkills(manifest) {
 function checkRoles(manifest) {
   const roles = manifest.roles;
 
-  const seenSlugs = new Set(roles.map(r => r.slug));
   for (const profile of manifest.profiles) coordination(profile);
   for (const role of roles) {
     const rdir = path.join(ROOT, role.path);
@@ -344,18 +318,8 @@ function checkRoles(manifest) {
     }
   }
 
-  // Top-level roles/ whitelist: no unregistered dirs, files, or symlinks
-  for (const entry of fs.readdirSync(path.join(ROOT, 'roles'), { withFileTypes: true })) {
-    assert.ok(!entry.isSymbolicLink(), `Symlink not allowed under roles/: ${entry.name}`);
-    assert.ok(entry.isDirectory(), `Unexpected non-directory entry under roles/: ${entry.name}`);
-    assert.ok(
-      seenSlugs.has(entry.name),
-      `Unregistered directory under roles/: ${entry.name}`,
-    );
-  }
-
   console.log(`[OK] ${roles.length} roles, ${manifest.profiles.length} profiles, Orca compatibility checked`);
-  return seenSlugs;
+  return new Set(orcaRoles(manifest).map(r => r.slug));
 }
 
 function checkExampleMapping(validRoleSlugs) {
@@ -427,6 +391,7 @@ function main() {
     console.log(`[OK] external banned-term guard active (${extraBannedTerms.length} term(s))`);
   }
 
+  checkLayout(manifest);
   checkSkills(manifest);
   const validRoleSlugs = checkRoles(manifest);
   checkExampleMapping(validRoleSlugs);

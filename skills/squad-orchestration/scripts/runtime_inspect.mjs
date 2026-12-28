@@ -11,6 +11,7 @@ import process from 'node:process';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
+import { parse as parseToml } from './vendor/smol-toml.cjs';
 
 export const FIELDS = ['agent', 'provider', 'model', 'effort'];
 export const DEFAULT_HOT_RESUME_MAX_IDLE_SECONDS = 2700;
@@ -791,7 +792,10 @@ export function inspectSession(sid = undefined, options = {}) {
 
   const rec = readSessionRecord(target, dbPath);
   requireCond(rec !== null, 'Orca session not found');
+  return inspectRecord(rec, target, isSelf, env, now, options);
+}
 
+function inspectRecord(rec, target, isSelf, env, now, options) {
   const location = isPlainObject(rec.location) ? rec.location : {};
   requireCond(location.executionHostId === 'local', 'Remote host is not supported');
 
@@ -827,52 +831,18 @@ export function checkSession(expected, sid = undefined, options = {}) {
   return { status: 'MATCH', actual };
 }
 
-function parseTomlStringValue(raw) {
-  const s = raw.trim();
-  if (s.startsWith('"')) {
-    let i = 1;
-    while (i < s.length) {
-      const ch = s.charCodeAt(i);
-      if (ch === 0x5c) {
-        i += 2;
-        continue;
-      }
-      if (ch === 0x22) {
-        const rest = s.slice(i + 1).trim();
-        requireCond(rest === '' || rest.startsWith('#'), 'Malformed TOML model_provider value');
-        return JSON.parse(s.slice(0, i + 1));
-      }
-      i += 1;
-    }
-    throw new Block('Unterminated TOML model_provider string');
-  }
-  if (s.startsWith('\'')) {
-    const end = s.indexOf('\'', 1);
-    requireCond(end > 0, 'Unterminated TOML model_provider string');
-    const rest = s.slice(end + 1).trim();
-    requireCond(rest === '' || rest.startsWith('#'), 'Malformed TOML model_provider value');
-    return s.slice(1, end);
-  }
-  throw new Block('Invalid TOML model_provider syntax');
-}
-
 export function readCodexConfigProvider(codexHome) {
   const cfgPath = path.join(codexHome, 'config.toml');
-  if (!fs.existsSync(cfgPath)) {
-    return 'openai';
+  let config;
+  try {
+    if (!fs.lstatSync(cfgPath, { throwIfNoEntry: false })) return 'openai';
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(cfgPath));
+    config = parseToml(text);
+  } catch {
+    // Parser errors may include the user's original configuration.
+    throw new Block('Cannot verify Codex config.toml');
   }
-  const text = fs.readFileSync(cfgPath, 'utf8');
-  for (const rawLine of text.split('\n')) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    // Top-level keys only: stop at the first [table] section.
-    if (line.startsWith('[')) break;
-    const match = /^model_provider\s*=\s*(.+)$/.exec(line);
-    if (match) {
-      return pinned(parseTomlStringValue(match[1]), 'codex model_provider');
-    }
-  }
-  return 'openai';
+  return Object.hasOwn(config, 'model_provider') ? pinned(config.model_provider, 'codex model_provider') : 'openai';
 }
 
 function readOrcaAccounts(env = process.env) {
@@ -1007,7 +977,7 @@ function readBotRecord(targetBot, options = {}) {
 
   const bot = matches[0];
   requireCond(bot.paused !== true, `Target bot is paused: ${bot.name}`);
-  const folder = typeof bot.folderWorkspaceId === 'string' && bot.folderWorkspaceId.length > 0
+  const folder = typeof bot.folderWorkspaceId === 'string' && bot.folderWorkspaceId.trim().length > 0
     ? `folder:${bot.folderWorkspaceId}`
     : null;
   const defaultConfig = parseBotDefaultConfig(bot);
@@ -1111,6 +1081,7 @@ export function preflightDispatch(params, options = {}) {
     requireCond(hasBot, '--session can only be used with --target-bot');
     sessionIdent(params.session);
     requireCond(!isGroupSession(params.session), 'Cannot hot-resume a shared group chat session');
+    requireCond(params.session !== env.ORCA_AGENT_SESSION_ID, 'Cannot hot-resume the calling session');
   }
 
   const { expected, self } = resolveExpectedConfig(params, options);
@@ -1146,22 +1117,25 @@ export function preflightDispatch(params, options = {}) {
 
   if (params.session !== undefined && params.session !== null) {
     const rawRec = readSessionRecord(params.session, dbPath);
-    if (rawRec !== null) {
-      const recWorkspace = isPlainObject(rawRec.location) ? rawRec.location.workspaceId : null;
-      if (bot.folder && typeof recWorkspace === 'string' && recWorkspace.length > 0 && recWorkspace !== bot.folder) {
-        throw new Block(`Candidate session belongs to a different workspace (${recWorkspace}, expected ${bot.folder})`);
-      }
-      // Guard active sessions before inspectSession so malformed/drifted active sessions cannot fail open.
-      if (isPlainObject(rawRec.lastTurn) && rawRec.lastTurn.state === 'open') {
-        throw new Block(`Candidate session is currently active: ${params.session}`);
-      }
-    }
+    const now = options.now ?? Date.now();
+    // Only a verified, settled candidate may fall back to starting a new session.
+    // A record's updatedAt is display telemetry, not evidence that work has stopped.
+    requireCond(rawRec?.location?.executionHostId === 'local', 'Missing or non-local candidate session');
+    const recWorkspace = rawRec.location.workspaceId;
+    requireCond(bot.folder && typeof recWorkspace === 'string' && recWorkspace.trim(), 'Missing candidate workspace identity');
+    requireCond(recWorkspace === bot.folder, 'Candidate session belongs to a different workspace');
+    const turn = rawRec.lastTurn;
+    requireCond(turn?.state !== 'open', `Candidate session is currently active: ${params.session}`);
+    requireCond(turn?.state === 'settled' && validEpochMs(turn.at) !== null && turn.at <= now,
+      'Cannot confirm candidate turn completion time');
 
     let inspected = null;
     let inspectError = null;
     try {
-      inspected = inspectSession(params.session, options);
+      inspected = inspectRecord(rawRec, params.session, false, env, now, options);
     } catch (err) {
+      // Codex has its own live turn log. A stale DB flag alone cannot prove it stopped.
+      if (rawRec.provider === 'codex') throw new Block('Cannot verify candidate Codex rollout completion');
       inspectError = err instanceof Error ? err.message : String(err);
     }
 
@@ -1170,7 +1144,7 @@ export function preflightDispatch(params, options = {}) {
         throw new Block(`Candidate session is currently active: ${params.session}`);
       }
       let codexHomeMismatchReason = null;
-      if (expected.agent === 'codex' && inspected.agent === 'codex' && rawRec !== null) {
+      if (expected.agent === 'codex' && inspected.agent === 'codex') {
         const acctHomeObj = isPlainObject(rawRec.accountHome) ? rawRec.accountHome : {};
         const candCodexHome = typeof acctHomeObj.path === 'string' && acctHomeObj.path.length > 0
           ? acctHomeObj.path

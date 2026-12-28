@@ -15,7 +15,7 @@ description: 维护 Agent Squad 团队定义和能力。用于新增、调整或
 
 ## 保护与交付
 
-定位用户指定的 Agent Squad 源仓，核对 `squad.manifest.json`、`scripts/build.mjs` 和现有差异。已安装的 Skill 目录、生成包和业务项目不能自动当作源仓。先查同名项、关联范围和用户定制。只改必要的源文件。遇到重叠改动保留现场。
+定位用户指定的 Agent Squad 源仓，核对 `squad.manifest.json`、`scripts/build.mjs` 和现有差异。认准 `squads/<队名>/squad.json`，普通维护只改本队目录。涉及共享文件时先列出所有使用方。已安装的 Skill 目录、生成包和业务项目不能自动当作源仓。先查同名项和用户定制。遇到重叠改动保留现场。
 
 把源仓修改、构建预览、安装到客户端、操作生产 Bot、调整权限或发布分别处理。一次维护请求不自动授权外部写入。旧 `sync.mjs export` 可能写回源仓，不能用它导入公共职责。当前版是只读候选差异。不要为绕过冲突改用户映射。
 

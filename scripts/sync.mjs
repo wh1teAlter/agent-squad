@@ -11,7 +11,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { ROOT, loadManifest, orcaSoul, read, skillFiles } from './definitions.mjs';
+import { ROOT, loadManifest, orcaRoles, orcaSoul, read, skillFiles } from './definitions.mjs';
 const DEFAULT_MAPPING = path.join(ROOT, 'local.mapping.json');
 const techNote = name => `\n本机专业方法可按需使用「${name}」。\n`;
 
@@ -50,8 +50,9 @@ function validateMapping(manifest, mapping) {
     if (!manifest.skills.some(sk => sk.orca && sk.name === name)) throw new Error(`Unknown skill override: ${name}`);
     expand(folder);
   }
+  const available = new Set(orcaRoles(manifest).map(r => r.slug));
   for (const [slug, cfg] of Object.entries(roles)) {
-    if (!manifest.roles.some(r => r.slug === slug)) throw new Error(`Unknown role in mapping.roles: ${slug}`);
+    if (!available.has(slug)) throw new Error(`Unknown role in mapping.roles: ${slug}`);
     if (typeof cfg?.dir !== 'string' || ['', '.', '..'].includes(cfg.dir.trim()) || /[\\/\0\r\n]/.test(cfg.dir)) {
       throw new Error(`Invalid Bot directory for ${slug}`);
     }
@@ -94,9 +95,7 @@ export function unrenderSoul(text, defaultName, cfg = {}) {
 }
 
 export function resolveActiveSquads(manifest, mapping = {}) {
-  const validSquadIds = Array.isArray(manifest.squads)
-    ? new Set(manifest.squads.filter(s => s.orcaProfile).map(s => s.id))
-    : null;
+  const validSquadIds = new Set(manifest.squads.filter(s => s.orcaProfile).map(s => s.id));
 
   validateMapping(manifest, mapping);
   const roleMap = mapping.roles ?? {};
@@ -110,7 +109,7 @@ export function resolveActiveSquads(manifest, mapping = {}) {
         throw new Error(`Invalid squad ID in mapping.enabledSquads: ${JSON.stringify(rawId)}`);
       }
       const sqId = rawId.trim();
-      if (validSquadIds && !validSquadIds.has(sqId)) {
+      if (!validSquadIds.has(sqId)) {
         throw new Error(`Unknown squad in mapping.enabledSquads: ${JSON.stringify(sqId)}`);
       }
       active.add(sqId);
@@ -118,18 +117,7 @@ export function resolveActiveSquads(manifest, mapping = {}) {
     return active;
   }
 
-  const derived = new Set();
-  for (const role of manifest.roles) {
-    const cfg = roleMap[role.slug];
-    if (cfg && role.squad) {
-      if (validSquadIds && !validSquadIds.has(role.squad)) throw new Error(`No Orca profile for ${role.squad}`);
-      derived.add(role.squad);
-    }
-  }
-  if (Object.keys(roleMap).length && derived.size === 0) {
-    throw new Error('No active role directory in mapping.roles');
-  }
-  return derived;
+  return new Set(orcaRoles(manifest).filter(r => Object.hasOwn(roleMap, r.slug)).map(r => r.squad));
 }
 
 export function resolveTargetSkills(manifest, mapping = {}) {
@@ -213,13 +201,10 @@ export function collectPairs(manifest, mapping) {
 
   const botsRoot = expand(mapping.botsRoot ?? '~/.orca/bots');
   const roleMap = mapping.roles || {};
-  for (const role of manifest.roles) {
-    if (activeSquads.size > 0 && role.squad && !activeSquads.has(role.squad)) {
-      continue;
-    }
+  for (const role of orcaRoles(manifest)) {
+    if (!activeSquads.has(role.squad) || !Object.hasOwn(roleMap, role.slug)) continue;
     const slug = role.slug;
     const cfg = roleMap[slug];
-    if (!cfg) continue;
     const botDirName = cfg.dir.trim();
     const rdir = path.join(ROOT, role.path);
     const bdir = path.join(botsRoot, botDirName);

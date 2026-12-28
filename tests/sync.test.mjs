@@ -10,7 +10,7 @@ import process from 'node:process';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { orcaSoul } from '../scripts/definitions.mjs';
+import { loadManifest, orcaRoles, orcaSoul } from '../scripts/definitions.mjs';
 import {
   collectPairs,
   renderSoul,
@@ -20,7 +20,8 @@ import {
 } from '../scripts/sync.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, 'squad.manifest.json'), 'utf8'));
+const MANIFEST = loadManifest();
+const soulFor = slug => orcaSoul(MANIFEST, orcaRoles(MANIFEST).find(role => role.slug === slug));
 const EXAMPLE_MAPPING = JSON.parse(fs.readFileSync(path.join(ROOT, 'local.mapping.example.json'), 'utf8'));
 const SYNC_SCRIPT = path.join(ROOT, 'scripts/sync.mjs');
 
@@ -187,7 +188,7 @@ describe('scripts/sync.mjs', () => {
 
   function sandboxSync(name) {
     const dir = path.join(tmpRoot, name);
-    for (const item of ['scripts', 'skills', 'squad.manifest.json', 'roles', 'hosts', 'workflows', 'COORDINATION.md']) {
+    for (const item of ['scripts', 'skills', 'squad.manifest.json', 'squads', 'COORDINATION.md']) {
       fs.cpSync(path.join(ROOT, item), path.join(dir, item), { recursive: true });
     }
     const root = path.join(tmpRoot, 'personal');
@@ -246,7 +247,7 @@ describe('scripts/sync.mjs', () => {
       }
     }
     fs.unlinkSync(marker);
-    fs.writeFileSync(path.join(dir, 'skills/godot-qa/local-note.md'), 'unlisted');
+    fs.writeFileSync(path.join(dir, 'squads/godot/skills/godot-qa/local-note.md'), 'unlisted');
     assert.equal(run(['apply']).status, 1);
     assert.deepEqual(fs.readdirSync(skill), []);
   });
@@ -375,20 +376,20 @@ fs.symlinkSync = (target, dest) => {
   });
 
   it('round-trips renderSoul and unrenderSoul for custom names, local techSkill, and Godot roles', () => {
-    const pmSoul = orcaSoul(MANIFEST, MANIFEST.roles.find(r => r.slug === 'product-manager'));
+    const pmSoul = soulFor('product-manager');
     const pmCfg = { name: 'PM Lead', techSkill: 'custom-prd' };
     const renderedPm = renderSoul(pmSoul, '产品经理', pmCfg);
     assert.ok(renderedPm.startsWith('# PM Lead\n'));
     assert.ok(renderedPm.includes('custom-prd'));
     assert.equal(unrenderSoul(renderedPm, '产品经理', pmCfg), pmSoul);
 
-    const feSoul = orcaSoul(MANIFEST, MANIFEST.roles.find(r => r.slug === 'frontend-engineer'));
+    const feSoul = soulFor('frontend-engineer');
     const feCfg = { name: '前端工程师', techSkill: 'custom-fe' };
     const renderedFe = renderSoul(feSoul, '前端工程师', feCfg);
     assert.ok(renderedFe.includes('custom-fe'));
     assert.equal(unrenderSoul(renderedFe, '前端工程师', feCfg), feSoul);
 
-    const prodSoul = orcaSoul(MANIFEST, MANIFEST.roles.find(r => r.slug === 'godot-producer'));
+    const prodSoul = soulFor('godot-producer');
     const prodCfg = { name: '游戏制作人' };
     const renderedProd = renderSoul(prodSoul, 'Kojima桑', prodCfg);
     assert.ok(renderedProd.startsWith('# 游戏制作人\n'));
@@ -397,7 +398,7 @@ fs.symlinkSync = (target, dest) => {
 
   it('exports a read-only proposal even when all old headings survive', () => {
     const root = path.join(tmpRoot, 'export');
-    const skill = path.join(root, 'skills/godot-qa/SKILL.md');
+    const skill = path.join(root, 'squads/godot/skills/godot-qa/SKILL.md');
     const live = path.join(tmpRoot, 'live/godot-qa/SKILL.md');
     const before = '---\nname: godot-qa\ndescription: Example\n---\n## 方案评审\nKeep the contract.\n[check](references/qa-acceptance-template.md)\n';
     for (const folder of [path.dirname(skill), path.dirname(live), path.join(root, 'scripts')]) {
@@ -405,11 +406,11 @@ fs.symlinkSync = (target, dest) => {
     }
     fs.copyFileSync(SYNC_SCRIPT, path.join(root, 'scripts/sync.mjs'));
     fs.copyFileSync(path.join(ROOT, 'scripts/definitions.mjs'), path.join(root, 'scripts/definitions.mjs'));
-    fs.writeFileSync(path.join(root, 'squad.manifest.json'), JSON.stringify(MANIFEST));
+    for (const name of ['squad.manifest.json', 'squads/godot/squad.json']) fs.copyFileSync(path.join(ROOT, name), path.join(root, name));
     fs.writeFileSync(path.join(root, 'local.mapping.json'), JSON.stringify({
       agentsSkillsRoot: path.join(tmpRoot, 'live'), skills: ['godot-qa'],
     }));
-    fs.cpSync(path.join(ROOT, 'skills/godot-qa'), path.dirname(skill), { recursive: true });
+    fs.cpSync(path.join(ROOT, 'squads/godot/skills/godot-qa'), path.dirname(skill), { recursive: true });
     fs.writeFileSync(skill, before);
     for (const text of ['## 方案评审\nLost.\n', 'Old copy.\n']) {
       fs.writeFileSync(live, text);
@@ -427,18 +428,19 @@ fs.symlinkSync = (target, dest) => {
   it('a Bot with unchanged headings and lost duties can only propose changes', () => {
     const root = path.join(tmpRoot, 'bot-export');
     const slug = 'coordinator';
-    const source = path.join(root, 'roles', slug, 'SOUL.md');
+    const source = path.join(root, 'squads/engineering/roles', slug, 'SOUL.md');
     const bot = path.join(tmpRoot, 'live', 'lead', 'SOUL.md');
     const mapping = { botsRoot: path.join(tmpRoot, 'live'), skills: [], roles: { [slug]: { dir: 'lead' } } };
     for (const f of ['scripts/sync.mjs', 'scripts/definitions.mjs', 'squad.manifest.json',
-      'COORDINATION.md', 'hosts/orca/engineering.md', 'workflows/engineering.md', 'roles/coordinator/SOUL.md']) {
+      'COORDINATION.md', 'squads/engineering/squad.json', 'squads/engineering/hosts/orca.md',
+      'squads/engineering/workflows/engineering.md', 'squads/engineering/roles/coordinator/SOUL.md']) {
       fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
       fs.copyFileSync(path.join(ROOT, f), path.join(root, f));
     }
     fs.mkdirSync(path.dirname(bot), { recursive: true });
     fs.writeFileSync(path.join(root, 'local.mapping.json'), JSON.stringify(mapping));
     const original = fs.readFileSync(source, 'utf8');
-    const full = orcaSoul(MANIFEST, MANIFEST.roles.find(r => r.slug === slug));
+    const full = soulFor(slug);
     const stale = full.replace('写入范围互不重叠', '旧版本条件');
     assert.notEqual(stale, full);
     fs.writeFileSync(bot, stale);

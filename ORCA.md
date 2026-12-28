@@ -18,7 +18,7 @@ orca agent installed
 orca skills installed
 ```
 
-读取 `squad.manifest.json`，仅列出声明 `orcaProfile` 的团队。对所选队只安装同时声明 `orca: true` 且 `squads` 包含该队的技能。跳过维护工具。源仓里的 `SOUL.md` 仅含通用职责，直接复制会丢失流程和宿主规则。
+查看 `squads/<队名>/squad.json`，仅列出声明 `orcaProfile` 的团队。所选队的技能来自该队 `skills` 和 `sharedSkills` 明确引用的根清单共享项，只安装其中标为 `orca: true` 的条目。源文件分别位于队内的 `skills/` 和仓库根的 `skills/`。跳过维护工具。源仓的 `SOUL.md` 仅含通用职责，直接复制会丢失流程和宿主规则。
 
 ## 2. 与用户对齐个性化选项
 
@@ -37,7 +37,7 @@ orca skills installed
 node scripts/build.mjs "${OUTPUT:?}/orca-roles" --orca-preview
 ```
 
-从预览目录读取 `roles/<slug>/role.json`、完整的 `SOUL.md` 和已有的工程原则。只做预检时不运行这一步。
+只预览一队时可追加 `--squad engineering` 或 `--squad godot`。从预览目录读取 `roles/<slug>/role.json`、完整的 `SOUL.md` 和已有的工程原则。只做预检时不运行这一步。
 
 确认以下内容后再开始安装。
 - 将安装到 `~/.agents/skills/` 的所选小队全局 Skills（研发小队：`squad-orchestration`、`knowledge-retrospective`。启用 Godot 小队时另含 `godot-squad-protocol`、`godot-game-design`、`godot-architecture`、`godot-gameplay`、`godot-ui-techart`、`godot-qa`）及按已安装引擎按需同步的软链目录（例如 `~/.claude/skills/`）。
@@ -51,7 +51,7 @@ node scripts/build.mjs "${OUTPUT:?}/orca-roles" --orca-preview
 
 1. **备份并记录范围**。在用户选定的仓外目录备份将修改的 `SOUL.md`、工程原则和自管技能文件。记录新增项、链接指向、经授权追加的记忆索引行，以及各 Bot 原有的引擎、模型和推理强度，未设置也要注明。不要复制私人记忆或凭据。每次操作前核对原状，完成后记录文件摘要或实际设置。
 2. **安装所选小队的全局 Skills**。先核实每个目标的实际路径和管理方。看到 `.magpie-library` 标记、遇到 Magpie 或其他管理器、已有不同来源的同名文件或失效链接，保留原件并停止。需要交给管理器时使用它的原生导入，不能向其私有目录写文件。
-   - 只按同版清单的 `publicFiles` 逐文件复制已确认自管的 Orca Skill 到 `~/.agents/skills/`（确保 `squad-orchestration/scripts/runtime_inspect.mjs` 具备可执行权限 `0755`。不要复制任何遗留 `.py` 脚本）。
+   - 按同版清单的 `publicFiles` 逐文件复制已确认自管的 Orca Skill 到 `~/.agents/skills/`。升级 `squad-orchestration` 时一并安装 `scripts/vendor/smol-toml.cjs` 和同版 `scripts/runtime_inspect.mjs`，后者保留执行权限 `0755`。导入不授权自动执行其他技能脚本。
    - 仅当用户选择共享给 Claude 且对应路径空缺时，创建指向 `~/.agents/skills/<name>` 的软链（不复制物理副本。Antigravity 与新版 Codex 原生读取 `~/.agents/skills/`）。
    - 验证 `orca skills installed` 中每个已安装 Skill 均指向 `~/.agents/skills/` 单一物理来源、无重复物理副本冲突（注：若在 `~/.claude/skills/` 创建了指向 `~/.agents/skills/<name>` 的同源软链，`orca skills installed` 会在不同扫描目录来源下各列 1 条指向同一源目录的记录，属正常现象。只需排查是否存在两份独立物理目录副本）。
 3. **创建缺失 Bot**：
@@ -94,6 +94,8 @@ node ~/.agents/skills/squad-orchestration/scripts/runtime_inspect.mjs preflight 
 需要回滚时按相反顺序核对。仅对仍与本次写入值一致的自管项恢复备份或撤回新增文件、链接。只处理本次追加且未被改动的索引行，须有记忆写入授权。经授权后用 Orca 原生命令恢复原默认值。若无法恢复未设置状态、出现后来改动或需要撤销新建 Bot，保留现场并列出待处理项。不要直接改 `bot.json` 或删除 Bot。
 
 ## 已有维护者映射
+
+`enabledSquads` 只限定同步目标。同步命令会先核对全仓定义，其他队的清单损坏时会在写入前停止。只需预览本队时，用上面的 `--orca-preview --squad <队名>`。
 
 只对已经确认归自己管理的目标操作。初次使用可参考 `local.mapping.example.json`，其中的目录名只是示例。已有 `local.mapping.json` 时保留原件。核对所有岗位与 Bot 目录、技能来源和权限，删除选项应在新的映射副本内进行。只在明确授权后使用该副本。选择 `enabledSquads` 会同时限定技能和岗位，`skills` 可缩小技能范围。仅省略的路径键使用默认值。自定义方法名 `techSkill` 只追加到本地 Bot。映射及备份不随版本分发。
 

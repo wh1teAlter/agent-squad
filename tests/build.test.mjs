@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,7 +12,6 @@ import { collectPairs } from '../scripts/sync.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (base, name) => fs.readFileSync(path.join(base, name), 'utf8');
-const roles = ['godot-producer', 'godot-ui-techart-engineer', 'godot-qa-engineer'];
 
 function fresh(t) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'squad-build-'));
@@ -29,10 +29,10 @@ test('native roles, Orca preview and sync share complete duties, including role 
   for (const role of m.roles) {
     if (!m.squads.find(s => s.id === role.squad).orcaProfile) continue;
     const file = `${role.path}/SOUL.md`;
-    const rendered = read(orca, file);
+    const rendered = read(orca, `roles/${role.slug}/SOUL.md`);
     assert.ok(rendered.includes(read(root, file).trim()));
     if (role.implementation) assert.ok(rendered.includes(read(root, `${role.path}/implementation.md`).trim()));
-    const json = JSON.parse(read(orca, `${role.path}/role.json`));
+    const json = JSON.parse(read(orca, `roles/${role.slug}/role.json`));
     assert.deepEqual(json.recommendedSkills, role.recommendedSkills ?? []);
     assert.equal(json.purpose, role.purpose);
     if (mapping.roles[role.slug]) {
@@ -45,6 +45,10 @@ test('native roles, Orca preview and sync share complete duties, including role 
     build(dst, p.id);
     const { lead, specialists } = selectTeam(m, p.id);
     const entry = read(dst, 'entry.md');
+    const guide = read(dst, 'IMPORT.md');
+    for (const { source } of JSON.parse(read(dst, 'bundle.json')).files) {
+      if (source.includes('/scripts/') || source.endsWith('.mjs')) assert.ok(guide.includes(source));
+    }
     assert.ok(entry.includes(read(root, p.workflow).trim()));
     assert.match(entry, /begin -->\n[^\n]+其他任务和受委派岗位请忽略本段/);
     if (p.mode === 'plan') assert.match(entry, /本项目文件.*技能的正文和附件/);
@@ -70,7 +74,7 @@ test('bundle is repeatable, neutral on disk, and selects shared paths only once'
   const bundle = build(first);
   assert.deepEqual(build(second), bundle);
   assert.deepEqual(JSON.parse(read(first, 'bundle.json')), bundle);
-  assert.equal(read(first, 'IMPORT.md'), read(root, 'PROJECT.md'));
+  assert.ok(read(first, 'IMPORT.md').startsWith(read(root, 'PROJECT.md')));
   assert.equal(new Set(bundle.files.map(f => f.target)).size, bundle.files.length);
   const forClient = client => new Set(bundle.files.filter(f => f.clients.includes(client)).map(f => f.target));
   const cx = forClient('codex');
@@ -78,10 +82,10 @@ test('bundle is repeatable, neutral on disk, and selects shared paths only once'
   const cc = forClient('claude');
   const m = loadManifest();
   assert.equal(bundle.sourceVersion, m.version);
-  assert.equal(bundle.status, 'stable');
+  assert.equal(bundle.status, m.version.includes('-') ? 'preview' : 'stable');
   const { profile, specialists } = selectTeam(m, bundle.profile);
   const methods = m.skills.filter(s => profile.coreSkills.includes(s.name));
-  const expected = methods.flatMap(s => s.publicFiles.map(f => `.agents/${s.path}/${f}`));
+  const expected = methods.flatMap(s => s.publicFiles.map(f => `.agents/skills/${s.name}/${f}`));
   const common = specialists.length + expected.length + 1;
   assert.deepEqual([cx.size, ag.size, cc.size], [common, common + 1, common]);
   assert.deepEqual([...cx].filter(x => ag.has(x)).sort(), [...expected, 'AGENTS.md'].sort());
@@ -90,9 +94,11 @@ test('bundle is repeatable, neutral on disk, and selects shared paths only once'
     const bytes = fs.readFileSync(path.join(first, f.source));
     assert.equal(createHash('sha256').update(bytes).digest('hex'), f.sha256);
     assert.deepEqual(bytes, fs.readFileSync(path.join(second, f.source)));
-    assert.doesNotMatch(f.source, /(^|\/)\.|AGENTS\.md|CLAUDE\.md|\.mjs$/);
+    assert.doesNotMatch(f.source, /(^|\/)\.|AGENTS\.md|CLAUDE\.md/);
     if (f.source.startsWith('skills/')) {
-      assert.deepEqual(bytes, fs.readFileSync(path.join(root, f.source)));
+      const [, name, ...rel] = f.source.split('/');
+      const skill = methods.find(s => s.name === name);
+      assert.deepEqual(bytes, fs.readFileSync(path.join(root, skill.path, ...rel)));
     }
   }
 });
@@ -169,7 +175,7 @@ test('the two teams share receipt and pause rules without leaking roles or grant
 test('engineering preserves its six original roles and grants edits only to declared writers', t => {
   const output = path.join(fresh(t), 'engineering');
   assert.equal(build(output, 'engineering').profile, 'engineering');
-  const members = JSON.parse(read(root, 'squad.manifest.json')).roles.filter(r => r.squad === 'engineering');
+  const members = loadManifest('engineering').roles;
   assert.ok(members.length >= 6);
   const entry = read(output, 'entry.md');
   const coordinator = read(output, 'claude/squad-coordinator.md');
@@ -204,8 +210,8 @@ test('engineering preserves its six original roles and grants edits only to decl
 test('missing or extra skill files stop packaging before output is created', async t => {
   const tmp = fresh(t);
   const copy = path.join(tmp, 'fixture');
-  for (const p of ['squad.manifest.json', 'PROJECT.md', 'COORDINATION.md', 'workflows', 'scripts/build.mjs', 'scripts/definitions.mjs',
-    ...roles.map(slug => 'roles/' + slug), 'skills/godot-ui-techart', 'skills/godot-qa']) {
+  for (const p of ['squad.manifest.json', 'skills', 'PROJECT.md', 'COORDINATION.md', 'scripts/build.mjs', 'scripts/definitions.mjs',
+    'squads/godot']) {
     fs.cpSync(path.join(root, p), path.join(copy, p), { recursive: true });
   }
   const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
@@ -214,76 +220,108 @@ test('missing or extra skill files stop packaging before output is created', asy
   fs.writeFileSync(protocol, '   \n');
   assert.throws(() => fixture.build(output), /Empty source/);
   fs.copyFileSync(path.join(root, 'COORDINATION.md'), protocol);
-  const extra = path.join(copy, 'skills/godot-qa/private.md');
+  const extra = path.join(copy, 'squads/godot/skills/godot-qa/private.md');
   fs.writeFileSync(extra, 'local');
   assert.throws(() => fixture.build(output), /public file list/);
   fs.unlinkSync(extra);
-  fs.unlinkSync(path.join(copy, 'skills/godot-qa/references/qa-acceptance-template.md'));
+  fs.unlinkSync(path.join(copy, 'squads/godot/skills/godot-qa/references/qa-acceptance-template.md'));
   assert.throws(() => fixture.build(output), /public file list/);
   assert.ok(!fs.existsSync(output));
+});
+
+test('embedded jobs and workflows cannot keep source-relative paths, even to an existing file', async t => {
+  const tmp = fresh(t);
+  const copy = path.join(tmp, 'source');
+  for (const f of ['scripts', 'COORDINATION.md', 'PROJECT.md', 'PERSONAL.md', 'squad.manifest.json', 'skills', 'squads']) {
+    fs.cpSync(path.join(root, f), path.join(copy, f), { recursive: true });
+  }
+  const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
+  const out = path.join(tmp, 'out');
+  for (const [relative, link] of [
+    ['workflows/engineering.md', '[清单](../../godot/skills/godot-qa/SKILL.md)'],
+    ['workflows/engineering.md', '[验收清单 [QA]](../../godot/skills/godot-qa/SKILL.md)'],
+    ['workflows/engineering.md', '> 参考 [清单][review]\n>\n> [review]: ../../godot/skills/godot-qa/SKILL.md'],
+    ['roles/architect/SOUL.md', '[技术\n方案](../../workflows/engineering.md)'],
+    ['roles/architect/SOUL.md', '[本队](../../workflows/engineering.md)'],
+    ['roles/architect/SOUL.md', '[清单][ref]\n[ref]: <../../workflows/engineering.md>'],
+    ['roles/coordinator/SOUL.md', '![图](./image.png)'],
+  ]) {
+    const file = path.join(copy, 'squads/engineering', relative);
+    const original = fs.readFileSync(file, 'utf8');
+    fs.appendFileSync(file, '\n' + link + '\n');
+    for (const render of [fixture.buildPersonal, fixture.buildPortable, fixture.buildOrcaPreview,
+      (dest, id) => fixture.build(dest, 'engineering', id)]) {
+      assert.throws(() => render(out, 'engineering'), e => e.message.includes(relative) && e.message.includes('local link'));
+      assert.ok(!fs.existsSync(out));
+    }
+    fs.writeFileSync(file, original);
+  }
+  fs.appendFileSync(path.join(copy, 'COORDINATION.md'), '\n[外部说明](https://example.com/intro) [索引](#review)\n');
+  fs.appendFileSync(path.join(copy, 'COORDINATION.md'), '> [外部说明][web]\n>\n> [web]:\n> https://example.com/intro\n');
+  fixture.buildPortable(out, 'engineering');
 });
 
 test('a third team, its editor, an additional attachment and an arbitrary heading require data only', async t => {
   const tmp = fresh(t);
   const copy = path.join(tmp, 'source');
   const write = (name, data) => {
-    const dest = path.join(copy, name);
+    const dest = path.join(copy, 'squads/docs', name);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, data);
   };
-  for (const f of ['scripts/build.mjs', 'scripts/definitions.mjs', 'COORDINATION.md', 'PROJECT.md']) write(f, read(root, f));
+  for (const f of ['scripts/build.mjs', 'scripts/definitions.mjs', 'COORDINATION.md', 'PROJECT.md',
+    'squad.manifest.json', 'skills', 'squads/engineering', 'squads/godot']) fs.cpSync(path.join(root, f), path.join(copy, f), { recursive: true });
   const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
   const m = {
-    schemaVersion: 3, version: '3.0.0', defaultProfile: 'manual',
-    squads: [], roles: [], skills: [], profiles: [],
+    name: '文档', coordinator: 'chief', roles: [], skills: [], profiles: [],
   };
-  m.squads.push({ id: 'docs', name: '文档', coordinator: 'chief' });
   for (const slug of ['chief', 'author', 'reader']) {
     m.roles.push({
-      slug, squad: 'docs', kind: slug === 'chief' ? 'coordinator' : 'specialist',
-      defaultName: slug, purpose: `职责 ${slug}`, path: `roles/${slug}`, mayEdit: slug === 'author',
+      slug, kind: slug === 'chief' ? 'coordinator' : 'specialist',
+      defaultName: slug, purpose: `职责 ${slug}`, mayEdit: slug === 'author',
     });
     write(`roles/${slug}/SOUL.md`, `## 任意标题\n${slug} task\n## 收件\n${slug} result`);
   }
-  const profile = { id: 'manual', squad: 'docs', when: '文档小队工作', mode: 'delivery',
+  const profile = { id: 'manual', when: '文档小队工作', mode: 'delivery',
     workflow: 'workflows/docs.md', coreSkills: ['style-guide'] };
   m.profiles.push(profile);
   write(profile.workflow, '先校对再交付。');
-  m.skills.push({ name: 'style-guide', path: 'skills/style-guide', squads: ['docs'],
+  m.skills.push({ name: 'style-guide',
     publicFiles: ['SKILL.md', 'references/style.md', 'references/terms.md'] });
   write('skills/style-guide/SKILL.md', '---\nname: style-guide\ndescription: 校对术语\n---\n[规范](references/style.md)');
-  write('skills/style-guide/references/style.md', '[术语](terms.md)');
+  write('skills/style-guide/references/style.md', '[术语](terms.md "复核")');
   write('skills/style-guide/references/terms.md', 'terms');
   function run(tag) {
-    write('squad.manifest.json', JSON.stringify(m));
+    write('squad.json', JSON.stringify(m));
     const dst = path.join(tmp, tag);
     fixture.build(dst, profile.id);
     return dst;
   }
   const dir = run('delivery');
+  assert.throws(() => fixture.buildOrcaPreview(path.join(tmp, 'no-orca'), 'docs'), /Orca adapter/);
   fixture.buildPortable(path.join(tmp, 'portable'));
   assert.match(read(tmp, 'portable/teams/manual.md'), /author result/);
   assert.doesNotMatch(read(tmp, 'portable/teams/manual.md'), /undefined/);
   profile.id = 'x'.repeat(59);
   assert.throws(() => run('long-name'), /Skill name too long/);
   for (const length of [57, 58]) {
-    profile.id = m.defaultProfile = 'x'.repeat(length);
+    profile.id = 'x'.repeat(length);
     run(`valid-${length}`);
   }
-  profile.id = m.defaultProfile = 'manual';
-  assert.match(read(dir, 'claude/squad-chief.md'), /Agent\(squad-author, squad-reader\)/);
-  assert.match(read(dir, 'claude/squad-author.md'), /Edit, Write/);
-  assert.match(read(dir, 'antigravity/squad-author.md'), /edit_file/);
-  assert.doesNotMatch(read(dir, 'claude/squad-reader.md'), /Edit, Write/);
-  assert.match(read(dir, 'codex/squad-author.toml'), /author result/);
+  profile.id = 'manual';
+  assert.match(read(dir, 'claude/squad-docs-chief.md'), /Agent\(squad-docs-author, squad-docs-reader\)/);
+  assert.match(read(dir, 'claude/squad-docs-author.md'), /Edit, Write/);
+  assert.match(read(dir, 'antigravity/squad-docs-author.md'), /edit_file/);
+  assert.doesNotMatch(read(dir, 'claude/squad-docs-reader.md'), /Edit, Write/);
+  assert.match(read(dir, 'codex/squad-docs-author.toml'), /author result/);
   assert.equal(read(dir, 'skills/style-guide/references/terms.md'), 'terms');
   assert.doesNotMatch(read(dir, 'entry.md'), /Godot|研发总控|squad-coordinator/);
 
   profile.mode = 'plan';
   const readonly = run('plan');
-  assert.doesNotMatch(read(readonly, 'claude/squad-author.md'), /Edit|Write/);
-  assert.doesNotMatch(read(readonly, 'antigravity/squad-author.md'), /edit_file|write_file/);
-  assert.match(read(readonly, 'codex/squad-author.toml'), /全程只读/);
+  assert.doesNotMatch(read(readonly, 'claude/squad-docs-author.md'), /Edit|Write/);
+  assert.doesNotMatch(read(readonly, 'antigravity/squad-docs-author.md'), /edit_file|write_file/);
+  assert.match(read(readonly, 'codex/squad-docs-author.toml'), /全程只读/);
   profile.specialists = ['frontend-engineer'];
   assert.throws(() => run('wrong-team'), /Unknown specialist/);
   profile.specialists = ['author', 'author'];
@@ -292,6 +330,16 @@ test('a third team, its editor, an additional attachment and an arbitrary headin
   profile.coreSkills = ['godot-qa'];
   assert.throws(() => run('foreign-skill'), /Invalid core skill/);
   profile.coreSkills = ['style-guide'];
+  m.sharedSkills = ['godot-qa'];
+  assert.throws(() => run('foreign-share'), /Unknown shared skill/);
+  m.sharedSkills = ['agent-squad-maintenance'];
+  assert.throws(() => run('maintenance'), /Unknown shared skill/);
+  m.sharedSkills = ['knowledge-retrospective'];
+  m.roles[0].recommendedSkills = ['knowledge-retrospective'];
+  run('opt-in');
+  m.roles[0].recommendedSkills = ['godot-qa'];
+  assert.throws(() => run('foreign-recommendation'), /Unknown recommendation/);
+  delete m.roles[0].recommendedSkills;
   profile.workflow = '../private.md';
   assert.throws(() => run('escape'), /workflows/);
   profile.workflow = 'workflows/docs.md';
@@ -301,8 +349,84 @@ test('a third team, its editor, an additional attachment and an arbitrary headin
   write('skills/style-guide/references/style.md', '[missing](unknown.md)');
   assert.throws(() => run('missing'), /Missing link target/);
   assert.ok(!fs.existsSync(path.join(tmp, 'missing')));
+  write('skills/style-guide/references/style.md', '[terms][ref]\n[ref]: ../../other/terms.md');
+  assert.throws(() => run('foreign-reference'), /Missing link target/);
+  write('skills/style-guide/references/style.md', '> > [terms][ref]\n> >\n> > [ref]: <../../other/terms.md>');
+  assert.throws(() => run('quoted-foreign-reference'), /Missing link target/);
   write('skills/style-guide/references/style.md', 'Checklist link accidentally dropped.');
   assert.throws(() => run('orphan'), /Unlinked reference/);
+});
+
+test('a scoped build ignores broken siblings and rejects cross-squad paths and links', async t => {
+  const tmp = fresh(t);
+  const copy = path.join(tmp, 'fixture');
+  for (const name of ['scripts', 'squad.manifest.json', 'skills', 'squads/engineering', 'squads/godot', 'COORDINATION.md', 'PROJECT.md', 'PERSONAL.md']) {
+    fs.cpSync(path.join(root, name), path.join(copy, name), { recursive: true });
+  }
+  const script = path.join(copy, 'scripts/build.mjs');
+  const fixture = await import(pathToFileURL(script));
+  const expected = fixture.buildPersonal(path.join(tmp, 'both')).files.filter(f => f.profiles.includes('engineering'));
+  fs.writeFileSync(path.join(copy, 'squads/godot/squad.json'), '{');
+  const output = path.join(tmp, 'only');
+  execFileSync(process.execPath, [script, output, '--personal', '--squad', 'engineering']);
+  assert.deepEqual(JSON.parse(read(output, 'bundle.json')).files, expected);
+  fixture.buildPortable(path.join(tmp, 'docs'), 'engineering');
+  assert.deepEqual(fs.readdirSync(path.join(tmp, 'docs/teams')), ['engineering.md']);
+  assert.equal(fixture.build(path.join(tmp, 'project'), 'engineering', 'engineering').profile, 'engineering');
+  const bad = path.join(tmp, 'bad');
+  assert.throws(() => fixture.buildPersonal(bad), SyntaxError);
+  assert.throws(() => fixture.buildPersonal(bad, '../engineering'), /Invalid squad/);
+  assert.throws(() => fixture.build(bad, 'godot-review', 'engineering'), /Unknown team profile/);
+  const soul = path.join(copy, 'squads/engineering/roles/coordinator/SOUL.md');
+  fs.unlinkSync(soul);
+  fs.symlinkSync(path.join(copy, 'squads/godot/roles/godot-producer/SOUL.md'), soul);
+  assert.throws(() => fixture.buildPersonal(bad, 'engineering'), /regular repository file/);
+  assert.ok(!fs.existsSync(bad));
+});
+
+test('identical local role names never change another roster or hijack Orca mappings', async t => {
+  const tmp = fresh(t);
+  const copy = path.join(tmp, 'fixture');
+  for (const file of ['scripts', 'squad.manifest.json', 'skills', 'squads/engineering', 'COORDINATION.md', 'PERSONAL.md']) {
+    fs.cpSync(path.join(root, file), path.join(copy, file), { recursive: true });
+  }
+  const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
+  const defs = await import(pathToFileURL(path.join(copy, 'scripts/definitions.mjs')));
+  const { collectPairs: pairs } = await import(pathToFileURL(path.join(copy, 'scripts/sync.mjs')));
+  const baseline = fixture.buildPersonal(path.join(tmp, 'before'));
+  const dir = path.join(copy, 'squads/docs');
+  fs.cpSync(path.join(copy, 'squads/engineering'), dir, { recursive: true });
+  const team = JSON.parse(read(dir, 'squad.json'));
+  delete team.orcaProfile;
+  // This fixture shares local role names only, never the original team's methods.
+  delete team.skills;
+  for (const role of team.roles) delete role.recommendedSkills;
+  delete team.profiles[0].coreSkills;
+  team.profiles[0].id = 'docs';
+  team.profiles[0].when = '文档小队工作';
+  const write = () => fs.writeFileSync(path.join(dir, 'squad.json'), JSON.stringify(team));
+  write();
+  const bad = path.join(tmp, 'bad');
+  assert.throws(() => fixture.buildPersonal(bad), /duplicate native role name/);
+  for (const r of team.roles) delete r.nativeName;
+  write();
+  const both = fixture.buildPersonal(path.join(tmp, 'after'));
+  assert.deepEqual(both.files.filter(f => f.profiles.includes('engineering')), baseline.files);
+  assert.ok(both.files.some(f => f.target === '.codex/agents/squad-docs-architect.toml'));
+  const targets = pairs(defs.loadManifest(), { roles: { coordinator: { dir: 'sample' } }, skills: [] });
+  assert.ok(targets.length && targets.every(p => p.repoPath.startsWith(path.join(copy, 'squads/engineering/'))));
+  team.orcaProfile = 'docs';
+  write();
+  assert.throws(() => fixture.buildPersonal(bad), /duplicate Orca role/);
+  delete team.orcaProfile;
+  team.profiles[0].id = 'engineering';
+  write();
+  assert.throws(() => fixture.buildPersonal(bad), /duplicate profile/);
+  team.profiles[0].id = 'docs';
+  team.skills = [{ name: 'squad-orchestration', publicFiles: ['SKILL.md'] }];
+  write();
+  assert.throws(() => fixture.buildPersonal(bad), /duplicate skill/);
+  assert.ok(!fs.existsSync(bad));
 });
 
 test('skill headers reject empty or malformed YAML and instructions', () => {
@@ -314,6 +438,46 @@ test('skill headers reject empty or malformed YAML and instructions', () => {
   assert.throws(() => check('Good', '  '));
   check('"CI: run tests"');
   check('文'.repeat(1024));
+});
+
+test('every native or portable profile discloses script attachments, including in a new squad', async t => {
+  const tmp = fresh(t);
+  const copy = path.join(tmp, 'source');
+  for (const f of ['scripts', 'COORDINATION.md', 'PROJECT.md', 'PERSONAL.md', 'squad.manifest.json', 'skills', 'squads']) {
+    fs.cpSync(path.join(root, f), path.join(copy, f), { recursive: true });
+  }
+  const write = (file, data) => {
+    const target = path.join(copy, 'squads/docs', file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, data);
+  };
+  write('squad.json', JSON.stringify({
+    name: '文档', coordinator: 'lead',
+    roles: [{ slug: 'lead', defaultName: '主编', purpose: '整理说明', kind: 'coordinator' }],
+    skills: [{ name: 'docs-tools', publicFiles: ['SKILL.md', 'scripts/notes.mjs'] }],
+    profiles: [{ id: 'docs', mode: 'plan', when: '文档小队工作', workflow: 'workflows/docs.md', coreSkills: ['docs-tools'] }],
+  }));
+  write('roles/lead/SOUL.md', '核实文档是否准确。');
+  write('workflows/docs.md', '整理结果。');
+  write('skills/docs-tools/SKILL.md', '---\nname: docs-tools\ndescription: Check docs\n---\nRead only.');
+  write('skills/docs-tools/scripts/notes.mjs', 'throw new Error("Never execute a bundled attachment");');
+  const m = JSON.parse(read(copy, 'squad.manifest.json'));
+  m.version = '3.1.0-beta.1';
+  fs.writeFileSync(path.join(copy, 'squad.manifest.json'), JSON.stringify(m));
+  const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
+  const project = fixture.build(path.join(tmp, 'project'), 'docs');
+  const personal = fixture.buildPersonal(path.join(tmp, 'personal'));
+  fixture.buildPortable(path.join(tmp, 'portable'));
+  for (const b of [project, personal]) {
+    assert.equal(b.status, 'preview');
+    assert.equal(b.files.filter(f => f.target.endsWith('/scripts/notes.mjs')).length, 2);
+  }
+  for (const dir of ['project', 'personal', 'portable']) {
+    const guide = read(tmp, dir + '/IMPORT.md');
+    assert.match(guide, /docs-tools\/scripts\/notes\.mjs/);
+    assert.match(guide, /执行.*另行授权/);
+    assert.doesNotMatch(guide, /包中没有额外程序/);
+  }
 });
 
 test('portable teams preserve duties and constraints without native configuration', t => {
@@ -336,8 +500,9 @@ test('portable teams preserve duties and constraints without native configuratio
     if (profile.mode === 'plan') assert.match(text, /只做方案。禁止写入/);
     for (const name of profile.coreSkills ?? []) {
       assert.ok(text.includes(`../skills/${name}/SKILL.md`));
-      for (const rel of m.skills.find(s => s.name === name).publicFiles) {
-        assert.equal(read(output, `skills/${name}/${rel}`), read(root, `skills/${name}/${rel}`));
+      const skill = m.skills.find(s => s.name === name);
+      for (const rel of skill.publicFiles) {
+        assert.equal(read(output, `skills/${name}/${rel}`), read(root, `${skill.path}/${rel}`));
       }
     }
   }

@@ -1,0 +1,74 @@
+{
+  "name": "通用软件研发小队",
+  "description": "1 个 Coordinator + 5 个研发专职岗位（产品经理、架构师、前端工程师、后端工程师、测试工程师），面向通用 Web/服务端/客户端工程研发。",
+  "coordinator": "coordinator",
+  "orcaProfile": "engineering",
+  "sharedSkills": ["squad-orchestration", "knowledge-retrospective"],
+  "roles": [
+    {
+      "slug": "coordinator",
+      "defaultName": "Tony桑",
+      "aliases": ["Squad Lead", "主控协调员"],
+      "kind": "coordinator",
+      "purpose": "协调软件研发小队，处理需求、实施与验收。",
+      "recommendedSkills": ["squad-orchestration", "knowledge-retrospective"],
+      "title": "研发总控",
+      "nativeName": "squad-coordinator"
+    },
+    {
+      "slug": "product-manager",
+      "defaultName": "产品经理",
+      "aliases": ["Product Manager", "PM"],
+      "kind": "specialist",
+      "purpose": "负责需求范围、用户权益、业务规则、权限边界、PRD 与可验证的产品验收标准（AT）。",
+      "recommendedSkills": [],
+      "nativeName": "squad-product-manager"
+    },
+    {
+      "slug": "architect",
+      "defaultName": "架构师",
+      "aliases": ["Architect", "Tech Lead"],
+      "kind": "specialist",
+      "purpose": "负责源码调研、领域建模、技术方案、模块边界、接口与数据契约、迁移风险及独立 Cross Review。",
+      "recommendedSkills": [],
+      "nativeName": "squad-architect"
+    },
+    {
+      "slug": "frontend-engineer",
+      "defaultName": "前端工程师",
+      "aliases": ["Frontend Engineer", "FE"],
+      "kind": "specialist",
+      "purpose": "负责界面、组件、状态归属、交互、接口消费与前端测试。",
+      "recommendedSkills": [],
+      "mayEdit": true,
+      "nativeName": "squad-frontend-engineer"
+    },
+    {
+      "slug": "backend-engineer",
+      "defaultName": "后端工程师",
+      "aliases": ["Backend Engineer", "BE"],
+      "kind": "specialist",
+      "purpose": "负责服务端接口、数据模型、迁移门禁、权限隔离、事务、并发、幂等与服务端测试。",
+      "recommendedSkills": [],
+      "mayEdit": true,
+      "nativeName": "squad-backend-engineer"
+    },
+    {
+      "slug": "qa-engineer",
+      "defaultName": "测试工程师",
+      "aliases": ["QA Engineer", "QA"],
+      "kind": "specialist",
+      "purpose": "负责测试策略、验收矩阵、边界/权限/状态/幂等/兼容回归及独立行为验收（QA）。",
+      "recommendedSkills": [],
+      "nativeName": "squad-qa-engineer"
+    }
+  ],
+  "profiles": [
+    {
+      "id": "engineering",
+      "mode": "delivery",
+      "when": "研发小队工作",
+      "workflow": "workflows/engineering.md"
+    }
+  ]
+}

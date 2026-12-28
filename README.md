@@ -4,7 +4,7 @@
 
 把“谁负责什么、什么时候查专业资料、谁来独立复核”写成一套团队定义。换项目或换客户端时，沿用同一套岗位和协作方法。当前应用负责调用模型、执行工具、管理权限和会话。
 
-能读取 Markdown 的应用就可以从团队文档开始。支持原生多 Agent 的应用还可以让不同实例各自工作、回报和复核。无需运行额外服务。
+能读取 Markdown 的应用就可以从团队文档开始。支持原生多 Agent 的应用还可以让不同实例各自工作、回报和复核。**单独使用 Agent Squad 只需一个能读取团队资料的应用**，无需安装 ACM、Magpie 或 Orca。模型连接、权限和个人扩展由你选择的应用与工具管理。
 
 ## 先试一次
 
@@ -16,7 +16,7 @@
 
 ## 选择适合你的接入方式
 
-在 [Releases](https://github.com/wh1teAlter/agent-squad/releases) 查找对应版本的资产。若尚无 3.x 发布包，可以直接使用本版源码，或按文末步骤本地构建。旧版 2.1.0 只有 Orca 接入。
+在 [Releases](https://github.com/wh1teAlter/agent-squad/releases) 查找同一版本的资产。只想用一队时，可以直接选对应的项目包，也可以在个人包中只启用这一队。
 
 | 使用方式 | 选择 | 怎么做 |
 |---|---|---|
@@ -55,7 +55,22 @@
 - “新建文档小队，由主编、事实核查员和编辑组成。只有编辑可在授权后改稿。”
 - “我刚导入一项个人技能，检查相关岗位能否自己选中它并读到新版清单。”
 
-团队依赖的方法在 `skills/` 维护。个人扩展可用宿主自带的管理方式或 Magpie，项目特有的规则留在项目中。新增个人技能通常无需改动岗位。MCP 连接和授权仍由原管理者负责。每个目标只交给一个管理者，遇到重名、旧版或本地修改先保留并核对。
+个人扩展可用宿主自带的管理方式或 Magpie，项目特有的规则留在项目中。新增个人技能通常无需改动岗位。MCP 连接和授权仍由原管理者负责。每个目标只交给一个管理者，遇到重名、旧版或本地修改先保留并核对。
+
+## 一支小队，一个目录
+
+在 [squads/engineering](squads/engineering) 维护软件研发队，在 [squads/godot](squads/godot) 维护游戏队。要贡献新队，只需新增 `squads/<队名>/`。构建时自动发现，无需向根清单注册。见[共建指南与最小示例](CONTRIBUTING.md)。
+
+```text
+squads/<队名>/
+├── squad.json              岗位、入口、权限上限和技能清单
+├── roles/<岗位>/SOUL.md     这个岗位怎样判断和交付
+├── workflows/              本队如何分工、退修和验收
+├── skills/                 本队专用方法与附件，可选
+└── hosts/orca.md           仅接入 Orca 时提供
+```
+
+两队都可以有名叫 `reviewer` 的岗位。新岗位的客户端名称默认带队名，已发布的岗位沿用原名。团队只能引用本队的方法，以及明确选择的共享技能。全量打包发现公开名称或目标内容冲突时会停止，不会覆盖其他队伍的文件。
 
 ## 从源码构建
 
@@ -63,20 +78,11 @@
 
 ```sh
 node scripts/check.mjs
+node scripts/build.mjs "${OUTPUT:?}/my-team" --personal --squad engineering
 node scripts/build.mjs "${OUTPUT:?}/portable" --portable
 node scripts/build.mjs "${OUTPUT:?}/personal" --personal
 node scripts/build.mjs "${OUTPUT:?}/engineering" engineering
 node scripts/build.mjs "${OUTPUT:?}/godot-review" godot-review
 ```
 
-使用系统 `zip` 和 `unzip` 的维护者可运行 `node scripts/package.mjs "${OUTPUT:?}/assets"` 生成全部 ZIP 及校验清单。手写来源如下。
-
-| 位置 | 维护内容 |
-|---|---|
-| `squad.manifest.json` | 团队、岗位、场景、权限上限与公开文件 |
-| `roles/<slug>/SOUL.md` | 职业判断与边界。可选 `implementation.md` 补充实施要求 |
-| `COORDINATION.md`、`workflows/` | 共用协作规则与场景流程 |
-| `skills/` | 专业方法、附件与独立维护工具 |
-| `hosts/`、`scripts/`、`tests/` | 宿主补充、生成与校验、回归测试 |
-
-新增普通团队只改定义和内容。新增原生适配需核实该应用的真实格式和权限，再补生成与验收。不要把生成文件当成第二份维护源。版本迁移见[更新记录](CHANGELOG.md)。
+`--squad` 指定队目录名，只读这一队和共用材料。省略它会读取全部团队并检查兼容性。`engineering` 和 `godot-review` 是场景 ID。使用系统 `zip` 和 `unzip` 的维护者可运行 `node scripts/package.mjs "${OUTPUT:?}/assets"` 生成全部 ZIP 及校验清单。版本迁移见[更新记录](CHANGELOG.md)。
