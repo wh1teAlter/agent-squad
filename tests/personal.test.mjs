@@ -20,6 +20,7 @@ test('personal profiles share a user layout without a project rule, settings or 
   const bundle = buildPersonal(dest);
   const m = loadManifest();
   assert.equal(bundle.scope, 'personal');
+  assert.equal(bundle.skillRoot, '.agent-squad/skills');
   assert.equal(bundle.sourceVersion, m.version);
   assert.equal(bundle.status, m.version.includes('-') ? 'preview' : 'stable');
   const guide = fs.readFileSync(path.join(dest, 'IMPORT.md'), 'utf8');
@@ -37,6 +38,13 @@ test('personal profiles share a user layout without a project rule, settings or 
     assert.equal(createHash('sha256').update(body).digest('hex'), f.sha256);
     assert.ok(!body.includes(ROOT));
   }
+  // Different discovery paths must never compete for the same installed content.
+  for (const { target, sha256 } of bundle.files) {
+    if (target.startsWith('.agents/skills/')) {
+      assert.equal(byTarget.get(target.replace(/^\.agents\//, '.claude/'))?.sha256, sha256);
+    }
+    assert.ok(!target.startsWith(bundle.skillRoot + '/'));
+  }
   for (const { id, name } of bundle.profiles) {
     const { profile, lead, specialists } = selectTeam(m, id);
     const target = `.agents/skills/${name}/SKILL.md`;
@@ -46,7 +54,9 @@ test('personal profiles share a user layout without a project rule, settings or 
     assert.ok(read(target).includes(fs.readFileSync(path.join(ROOT, profile.workflow), 'utf8').trim()));
     assert.ok(!read(target).includes('<!-- agent-squad '));
     assert.ok(!byTarget.has(`.claude/agents/${nativeName(lead)}.md`));
-    assert.ok(!byTarget.has(`.codex/agents/${nativeName(lead)}.toml`));
+    const advice = read(`.codex/agents/${nativeName(lead)}.toml`);
+    assert.match(advice, /独立答复.*不转派/);
+    assert.doesNotMatch(advice, /原生委派工具/);
     assert.match(read(`.gemini/config/agents/${nativeName(lead)}.md`), /mainAgent: true\nsubagent: false/);
     for (const role of specialists) {
       const agent = nativeName(role);
@@ -57,6 +67,8 @@ test('personal profiles share a user layout without a project rule, settings or 
       const canEdit = profile.mode === 'delivery' && role.mayEdit === true;
       assert.equal(/^tools: .*Edit/m.test(cc), canEdit);
       assert.equal(/^tools: .*edit_file/m.test(ag), canEdit);
+      assert.match(ag, /mainAgent: true\nsubagent: true/);
+      for (const output of [cx, ag]) assert.match(output, /用户直接点名时独立答复.*受委派时只向委派人回报/);
       assert.match(cc, /~\/\.claude\/skills/);
       assert.doesNotMatch(cc, /^tools:.*\bBash\b/m);
       assert.doesNotMatch(ag, /^tools:.*\brun_command\b/m);
@@ -106,4 +118,23 @@ test('shared personal files have one owner list and a more permissive profile ca
   write();
   assert.throws(() => compile(conflict), /Entry conflicts with skill/);
   assert.ok(!fs.existsSync(conflict));
+});
+
+test('the personal game team includes all roles, without changing the read-only project profile', t => {
+  const dir = path.join(scratch(t), 'kit');
+  const m = loadManifest('godot');
+  const kit = buildPersonal(dir, 'godot');
+  assert.equal(selectTeam(m, 'godot-review').profile.mode, 'plan');
+  assert.deepEqual(kit.profiles.map(p => p.id), ['godot']);
+  assert.equal(kit.profiles[0].mode, 'delivery');
+  for (const role of m.roles) {
+    for (const target of [`.codex/agents/${nativeName(role)}.toml`, `.gemini/config/agents/${nativeName(role)}.md`]) {
+      assert.ok(kit.files.some(f => f.target === target), target);
+    }
+  }
+  for (const f of kit.files) {
+    const text = fs.readFileSync(path.join(dir, f.source), 'utf8');
+    assert.doesNotMatch(text, /squad-orchestration|母 Item/);
+    if (f.target.includes('/agents/')) assert.match(text, /只评方案时不改文件、不运行工程或测试/);
+  }
 });

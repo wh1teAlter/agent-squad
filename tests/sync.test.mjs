@@ -214,6 +214,22 @@ describe('scripts/sync.mjs', () => {
     assert.ok(!fs.existsSync(path.join(tmpRoot, '.agents')));
   });
 
+  it('stops before writing when a local ownership option is misspelled', () => {
+    const { run, root } = sandboxSync('role-typo');
+    const botsRoot = path.join(tmpRoot, 'bots');
+    for (const typo of [{ managePrinciple: false }, { botSkill: ['squad-orchestration'] }]) {
+      const mapping = {
+        botsRoot, agentsSkillsRoot: root, skills: ['squad-orchestration'],
+        roles: { coordinator: { dir: 'lead', ...typo } },
+      };
+      const result = run(['apply'], mapping);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Unknown mapping key: roles\.coordinator\./);
+      assert.ok(!fs.existsSync(botsRoot));
+      assert.ok(!fs.existsSync(path.join(root, 'squad-orchestration')));
+    }
+  });
+
   it('diff and apply agree on the owner execute bit', () => {
     const { run, root, config } = sandboxSync('mode');
     const selected = { ...config, skills: ['squad-orchestration'] };
@@ -596,4 +612,62 @@ fs.symlinkSync = (target, dest) => {
     ]);
     assert.equal(run(['diff', '--mapping', engMapPath]).status, 0);
   });
+});
+
+it('keeps per-user notes out of the source and leaves opted-out engineering principles alone', () => {
+  const cfg = { dir: 'bot', name: '主控', techSkill: 'sample', localNote: '按已确认的范围决策。', managePrinciples: false };
+  const mapping = { roles: { coordinator: cfg } };
+  const pairs = collectPairs(MANIFEST, mapping).filter(p => p.label.startsWith('role:'));
+  assert.equal(pairs.length, 1);
+  const live = pairs[0].expectedBytes.toString();
+  assert.ok(live.includes(cfg.localNote));
+  assert.equal(pairs[0].unrenderFn(live), soulFor('coordinator'));
+  assert.throws(() => collectPairs(MANIFEST, { roles: { coordinator: { ...cfg, localNote: 'x\ny' } } }), /Invalid localNote/);
+  assert.throws(() => collectPairs(MANIFEST, { roles: { coordinator: { ...cfg, managePrinciples: 'yes' } } }), /Invalid managePrinciples/);
+});
+
+it('scopes a host skill to explicit mapped Bots and respects the selected squad', () => {
+  const name = 'squad-orchestration';
+  const roles = {
+    coordinator: { dir: 'lead', botSkills: [name] },
+    architect: { dir: 'architect' },
+    'godot-producer': { dir: 'producer', botSkills: [name] },
+  };
+  const m = { roles, botsRoot: 'bots', skills: [name] };
+  const files = cfg => collectPairs(MANIFEST, cfg).filter(p => p.label.startsWith('skill:'));
+  const both = files(m);
+  assert.ok(both.length > 0);
+  assert.equal(new Set(both.map(p => p.label)).size, both.length);
+  assert.deepEqual(new Set(both.filter(p => p.livePath.endsWith('/SKILL.md')).map(p => p.livePath)),
+    new Set(['lead', 'producer'].map(dir => path.resolve('bots', dir, 'skills', name, 'SKILL.md'))));
+  const one = files({ ...m, enabledSquads: ['engineering'] });
+  assert.equal(one.length * 2, both.length);
+  assert.ok(one.every(p => p.livePath.includes('/lead/skills/')));
+  assert.throws(() => files({ ...m, symlinkTargets: ['shared'] }), /Bot skills cannot/);
+  assert.throws(() => files({ ...m, skillTargetOverrides: { [name]: 'dup' } }), /Bot skills cannot/);
+  assert.throws(() => files({ roles: { architect: { dir: 'bot', botSkills: ['godot-qa'] } } }), /Invalid Bot skill/);
+});
+
+it('keeps the game methods and their attachments independent of personal skill distribution', () => {
+  const team = loadManifest('godot');
+  const methods = team.profiles.find(p => p.id === team.squads[0].orcaProfile).coreSkills;
+  const protocol = 'godot-squad-protocol';
+  const roles = Object.fromEntries(orcaRoles(team).map(role => [role.slug, {
+    dir: role.slug,
+    botSkills: [...new Set([protocol, ...role.recommendedSkills.filter(n => methods.includes(n))])],
+  }]));
+  const mapping = { roles, skills: methods, botsRoot: 'bots', agentsSkillsRoot: 'personal' };
+  const pairs = collectPairs(team, mapping).filter(p => p.label.startsWith('skill:'));
+  assert.ok(pairs.every(p => p.livePath.startsWith(path.resolve('bots') + path.sep)));
+  for (const { dir, botSkills } of Object.values(roles)) {
+    for (const name of botSkills) {
+      const source = team.skills.find(sk => sk.name === name);
+      for (const file of source.publicFiles) {
+        const target = path.resolve('bots', dir, 'skills', name, file);
+        const pair = pairs.find(p => p.livePath === target);
+        assert.ok(pair, target);
+        assert.deepEqual(pair.expectedBytes, fs.readFileSync(path.join(ROOT, source.path, file)));
+      }
+    }
+  }
 });

@@ -90,7 +90,7 @@ function renderProfile(manifest, id, personal = false) {
 
   const roster = specialists.map(r => `${r.title ?? r.defaultName} ${nativeName(r)}`).join('、');
   const limit = delivery
-    ? '遵守用户授权。只评方案时不改文件。不能运行测试时，只核对同版回执并注明未亲自执行。禁止提交、发布或外发。'
+    ? '遵守用户授权。只评方案时不改文件、不运行工程或测试。仅在明确授权后按范围实施或运行检查。不能运行测试时，只核对同版回执并注明未亲自执行。禁止提交、发布或外发。'
     : `本次只做方案。可用已授权的只读工具查阅${personal ? '本项目、岗位资料和所选技能的附件' : '本项目文件、岗位资料及所选技能的正文和附件'}，包括仅查看本地文件的命令。禁止写入、运行工程或测试、安装依赖、联网或外调。用户另有限制时遵守，缺少依据就标明未核对。`;
   const title = lead.title ?? lead.defaultName;
   const entry = `仅当用户明确要求${profile.when}，且当前是独立根会话时，担任${title}。若你已受委派或另有总控，请直接向上游回报，不再组队。
@@ -105,14 +105,19 @@ ${coordination(profile)}`;
   for (const role of [lead, ...specialists]) {
     const main = role === lead;
     const writer = delivery && role.mayEdit === true;
-    const scope = writer ? '仅改派单明确列出的本岗文件。' : '全程只读。';
-    const body = main ? entry : `你是${role.title ?? role.defaultName}。${limit}${scope}
+    const scope = !writer ? '全程只读。' : personal ? '仅改用户或委派方明确授权的本岗文件。' : '仅改派单明确列出的本岗文件。';
+    const reply = personal
+      ? '用户直接点名时独立答复并接受追问。受委派时只向委派人回报。'
+      : '只向委派人回报。';
+    const solo = `你是${role.title ?? role.defaultName}。${limit}${scope}
 ${job(role, profile.mode)}
-只向委派人回报，不转派，不审自己的成果。收到暂停要求立即停止。`;
+${reply}不转派，不审自己的成果。收到暂停要求立即停止。`;
+    const body = main ? entry : solo;
     const description = delivery ? role.purpose : `${role.title ?? role.defaultName}，负责${team.name}的方案${main ? '协调' : '评审'}。`;
     const agent = { name: nativeName(role), description, body };
-    if (!main) {
-      add(`codex/${agent.name}.toml`, `.codex/agents/${agent.name}.toml`, ['codex'], codex(agent));
+    if (!main || personal) {
+      // A named lead as a Codex child only advises. The root skill owns team delegation.
+      add(`codex/${agent.name}.toml`, `.codex/agents/${agent.name}.toml`, ['codex'], codex({ ...agent, body: solo }));
     }
     const claudeTools = main ? (roster ? `Agent(${specialists.map(nativeName).join(', ')}), Read, SendMessage` : 'Read')
       : writer ? 'Read, Skill, Edit, Write' : 'Read, Skill';
@@ -125,8 +130,11 @@ ${job(role, profile.mode)}
       add(`claude/${agent.name}.md`, `.claude/agents/${agent.name}.md`, ['claude'],
         markdown(cc, `tools: ${claudeTools}`));
     }
+    const agRole = personal && main
+      ? { ...agent, body: `单独咨询时，你是${title}，直接答复，不派单。用户明确要求组队时按下列约定执行。\n${entry}` }
+      : agent;
     add(`antigravity/${agent.name}.md`, `.agents/agents/${agent.name}.md`, ['antigravity'],
-      markdown(agent, `mainAgent: ${main}\nsubagent: ${!main}\ntools: [${agTools}]\ncommandExecutionPolicy: "off"`));
+      markdown(agRole, `mainAgent: ${main || personal}\nsubagent: ${!main}\ntools: [${agTools}]\ncommandExecutionPolicy: "off"`));
   }
 
   for (const name of profile.coreSkills ?? []) {
@@ -212,7 +220,8 @@ export function buildPersonal(destination, squadId) {
     sources.set(source, data);
     targets.set(target, { source, target, clients, sha256, profiles: [id] });
   }
-  for (const { id } of manifest.profiles) {
+  for (const { id, personal } of manifest.profiles) {
+    if (personal === false) continue;
     const { bundle, sources: rendered, entry } = renderProfile(manifest, id, true);
     const name = `squad-${id}`;
     const description = `用户明确请求${bundle.when}时使用。只在当前根会话组织工作，已受委派时不启动。`;
@@ -227,9 +236,11 @@ export function buildPersonal(destination, squadId) {
       add(target, file.clients, rendered.get(file.source), id);
     }
   }
+  assert.ok(profiles.length, 'No personal profiles selected');
   const bundle = {
     scope: 'personal', status: releaseStatus(manifest), sourceVersion: manifest.version,
-    profiles, files: [...targets.values()],
+    // Skill content has one home. Targets still describe the client's discovery paths.
+    skillRoot: '.agent-squad/skills', profiles, files: [...targets.values()],
   };
   sources.set('IMPORT.md', importGuide(read('PERSONAL.md'), sources));
   sources.set('bundle.json', json(bundle));

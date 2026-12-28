@@ -191,6 +191,7 @@ export function loadManifest(only) {
     }
   }
   for (const p of m.profiles) {
+    if ('personal' in p) assert.equal(typeof p.personal, 'boolean', `Invalid personal flag: ${p.id}`);
     assert.ok(`squad-${p.id}`.length <= 64, `Skill name too long: ${p.id}`);
     selectTeam(m, p.id);
     assert.ok(['plan', 'delivery'].includes(p.mode) && p.when?.trim(), `Invalid profile: ${p.id}`);
@@ -225,7 +226,7 @@ export function orcaSoul(manifest, role) {
     const { profile } = selectTeam(manifest, team.orcaProfile);
     parts.push(coordination(profile), content(`squads/${team.id}/hosts/orca.md`));
   } else {
-    parts.push('运行配置由总控核验。按授权范围工作，不转派，不自审。提交、推送或发布须另获用户明确授权。收到暂停要求立即停止，向委派人回报。');
+    parts.push('用户直接点名时独立答复。受委派时由总控核验运行配置，完成后向委派人回报。按授权范围工作，不转派，不自审。提交、推送或发布须另获用户明确授权。收到暂停要求立即停止，向请求方说明进度。');
   }
   return parts.join('\n\n') + '\n';
 }

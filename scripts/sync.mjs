@@ -50,18 +50,43 @@ function validateMapping(manifest, mapping) {
     if (!manifest.skills.some(sk => sk.orca && sk.name === name)) throw new Error(`Unknown skill override: ${name}`);
     expand(folder);
   }
-  const available = new Set(orcaRoles(manifest).map(r => r.slug));
+  const available = new Map(orcaRoles(manifest).map(r => [r.slug, r.squad]));
+  const roleFields = ['dir', 'name', 'techSkill', 'localNote', 'managePrinciples', 'botSkills'];
   for (const [slug, cfg] of Object.entries(roles)) {
     if (!available.has(slug)) throw new Error(`Unknown role in mapping.roles: ${slug}`);
     if (typeof cfg?.dir !== 'string' || ['', '.', '..'].includes(cfg.dir.trim()) || /[\\/\0\r\n]/.test(cfg.dir)) {
       throw new Error(`Invalid Bot directory for ${slug}`);
     }
-    for (const key of ['name', 'techSkill']) {
+    for (const key of Object.keys(cfg)) {
+      if (!roleFields.includes(key)) throw new Error(`Unknown mapping key: roles.${slug}.${key}`);
+    }
+    if (cfg.botSkills !== undefined) {
+      if (!Array.isArray(cfg.botSkills)) throw new Error(`Invalid botSkills for ${slug}`);
+      const owner = available.get(slug);
+      for (const name of cfg.botSkills) {
+        if (!manifest.skills.some(sk => sk.orca && sk.name === name && sk.squads.includes(owner))) {
+          throw new Error(`Invalid Bot skill: ${name}`);
+        }
+        if (Object.hasOwn(skillTargetOverrides, name) || mapping.symlinkTargets?.length) {
+          throw new Error(`Bot skills cannot use shared path overrides or symlinkTargets: ${name}`);
+        }
+      }
+    }
+    if ('managePrinciples' in cfg && typeof cfg.managePrinciples !== 'boolean') {
+      throw new Error(`Invalid managePrinciples for ${slug}`);
+    }
+    for (const key of ['name', 'techSkill', 'localNote']) {
       if (key in cfg && (typeof cfg[key] !== 'string' || /[\0\r\n]/.test(cfg[key]))) {
         throw new Error(`Invalid ${key} for ${slug}`);
       }
     }
   }
+}
+
+function localSuffix(cfg) {
+  const tech = cfg.techSkill?.trim();
+  const note = cfg.localNote?.trim();
+  return (tech ? techNote(tech) : '') + (note ? `\n${note}\n` : '');
 }
 
 export function renderSoul(text, defaultName, cfg = {}) {
@@ -73,11 +98,7 @@ export function renderSoul(text, defaultName, cfg = {}) {
       out = `# ${name}\n${out.slice(match[0].length)}`;
     }
   }
-  const techSkill = (cfg.techSkill || '').trim();
-  if (techSkill) {
-    out += techNote(techSkill);
-  }
-  return out;
+  return out + localSuffix(cfg);
 }
 
 export function unrenderSoul(text, defaultName, cfg = {}) {
@@ -89,8 +110,8 @@ export function unrenderSoul(text, defaultName, cfg = {}) {
       out = `# ${defaultName}\n${out.slice(match[0].length)}`;
     }
   }
-  const techSkill = (cfg.techSkill || '').trim();
-  if (techSkill && out.endsWith(techNote(techSkill))) out = out.slice(0, -techNote(techSkill).length);
+  const suffix = localSuffix(cfg);
+  if (suffix && out.endsWith(suffix)) out = out.slice(0, -suffix.length);
   return out;
 }
 
@@ -163,27 +184,34 @@ export function collectPairs(manifest, mapping) {
   const mirrorRoots = (mapping.mirrorTargets || []).map(expand);
   const selectedSkills = resolveTargetSkills(manifest, mapping);
 
+  const botsRoot = expand(mapping.botsRoot ?? '~/.orca/bots');
+  const roleMap = mapping.roles || {};
   for (const sk of selectedSkills) {
-    const sdir = path.join(ROOT, sk.path);
-    const { dir: targetSkillDir, overridden } = resolveSkillTargetDir(sk, mapping, skillsRoot);
-    const resolvedPrimary = path.resolve(targetSkillDir);
+    // Explicit Bot recipients keep a host-specific skill out of global discovery.
+    const recipients = orcaRoles(manifest).filter(r => roleMap[r.slug]?.botSkills?.includes(sk.name));
+    const { dir, overridden } = resolveSkillTargetDir(sk, mapping, skillsRoot);
+    const targets = recipients.length
+      ? recipients.filter(r => activeSquads.has(r.squad)).map(r => path.join(botsRoot, roleMap[r.slug].dir.trim(), 'skills', sk.name))
+      : [dir];
 
     for (const rel of skillFiles(sk)) {
-      const src = path.join(sdir, rel);
+      const src = path.join(ROOT, sk.path, rel);
       const data = read(`${sk.path}/${rel}`, null);
       const isExec = src.endsWith('.mjs');
-      pairs.push({
-        label: `skill:${sk.name}/${rel}`,
-        repoPath: src,
-        livePath: path.join(targetSkillDir, rel),
-        expectedBytes: data,
-        isExec,
-        unrenderFn: null,
-      });
-      if (!overridden) {
+      for (const target of targets) {
+        pairs.push({
+          label: `skill:${sk.name}/${rel}` + (recipients.length ? ` -> ${path.relative(botsRoot, target)}` : ''),
+          repoPath: src,
+          livePath: path.join(target, rel),
+          expectedBytes: data,
+          isExec,
+          unrenderFn: null,
+        });
+      }
+      if (!recipients.length && !overridden) {
         for (const mroot of mirrorRoots) {
           const mirrorSkillDir = path.join(mroot, sk.name);
-          if (path.resolve(mirrorSkillDir) === resolvedPrimary) continue;
+          if (path.resolve(mirrorSkillDir) === path.resolve(dir)) continue;
           const parentName = path.basename(path.dirname(mroot));
           const baseName = path.basename(mroot);
           pairs.push({
@@ -199,8 +227,6 @@ export function collectPairs(manifest, mapping) {
     }
   }
 
-  const botsRoot = expand(mapping.botsRoot ?? '~/.orca/bots');
-  const roleMap = mapping.roles || {};
   for (const role of orcaRoles(manifest)) {
     if (!activeSquads.has(role.squad) || !Object.hasOwn(roleMap, role.slug)) continue;
     const slug = role.slug;
@@ -225,7 +251,7 @@ export function collectPairs(manifest, mapping) {
     });
 
     const epSrc = path.join(rdir, 'memory/engineering-principles.md');
-    if (!fs.existsSync(epSrc)) continue;
+    if (cfg.managePrinciples === false || !fs.existsSync(epSrc)) continue;
     pairs.push({
       label: `role:${slug}/engineering-principles.md -> ${botDirName}/memory/engineering-principles.md`,
       repoPath: epSrc,

@@ -22,11 +22,13 @@
 |---|---|---|
 | 任意可读 Markdown 的应用 | `Portable.zip` | 读取一队的文档。可按应用能力委派、分别交给独立会话，或只完成当前岗位的工作 |
 | 在多个项目长期使用 | `Personal.zip` | 给 Codex、Claude Code、Antigravity 中选定的客户端安装个人岗位和团队入口。可同时保留两队。见[个人安装](PERSONAL.md) |
-| 只为一个项目配置团队 | `Engineering.zip` 或 `Godot-Review.zip` | 在该项目选择一队，保留原有规则。见[项目安装](PROJECT.md) |
+| 只为一个项目配置团队 | `Engineering.zip`、`Godot.zip` 或 `Godot-Review.zip` | 在该项目选择一队，保留原有规则。见[项目安装](PROJECT.md) |
 | 调整团队或排查能力 | `Maintenance.zip` | 单独导入完整维护 Skill，或直接读取[维护说明](skills/agent-squad-maintenance/SKILL.md) |
 | 长期 Bot、记忆和后台工作 | 同版本源码 | 选择 [Orca 适配](ORCA.md)，单独核对 Bot 和技能来源 |
 
 表格展示的是文件名后缀。下载后先核对随版本提供的 `SHA256SUMS`。个人包和项目包都由你选择的 Agent 按包内 `IMPORT.md` 导入。预览变更与冲突、确认范围、安装、另开会话验收。保留原包和安装记录，以便升级和撤回。
+
+个人团队的技能统一安装在 `~/.agent-squad/skills/`。默认用目录链接让客户端发现它们。也可以[交给 Magpie 分发](PERSONAL.md#可选用-magpie-分发团队技能)，只给团队入口和核心方法设置直连。切换方式不用搬动技能正文。
 
 ## 团队怎么工作
 
@@ -34,9 +36,13 @@
 
 > 请研发小队修复搜索结果被旧请求覆盖的问题。只允许修改搜索组件及对应测试，允许离线运行现有检查。完成后停写，请未参与实现的架构师和测试岗分别核对同一版本，报告实际结果和未测项。
 
-**Godot 界面评审小队**由游戏制作人、表现与界面工程师、游戏测试工程师组成。该场景只交付方案和独立复核。Orca 适配另有游戏策划、引擎架构师和玩法系统工程师，支持完整制作流程。
+**Godot 游戏开发小队**有游戏制作人、游戏策划、引擎架构师、玩法系统工程师、表现与界面工程师和游戏测试工程师。只要方案时不改工程。实施前先确定范围、负责人和验收条件。另有只读的界面评审项目包。
 
 > 请游戏小队检查从设置页返回暂停菜单后手柄丢焦的问题，给出修复方案和验证步骤，再请另一岗独立复核。只做方案。
+
+**单独请教一岗**时，在 Codex 点名原生岗位，或在 Antigravity 直接选择该角色。需要组队时，在主会话点名小队。从 v3.1.0 的三岗评审升级到六岗游戏队，请先按[个人升级说明](PERSONAL.md)核对授权和旧入口。
+
+> 只请游戏策划 `squad-godot-game-designer` 判断这个升级机制对新手的影响。不组队，不改文件。
 
 **确认交付**时看实际委派、作者回报、变更和检查结果。单会话可以按岗位方法自检，独立复核需要另一实例或独立审查者。工作流文字不授予权限。Claude Code 和 Antigravity 的预设专岗未开放通用终端，可由获准主会话或现有 CI 提供同版原始结果。缺回报或验收版本不符时，任务仍未完成。
 
@@ -82,7 +88,8 @@ node scripts/build.mjs "${OUTPUT:?}/my-team" --personal --squad engineering
 node scripts/build.mjs "${OUTPUT:?}/portable" --portable
 node scripts/build.mjs "${OUTPUT:?}/personal" --personal
 node scripts/build.mjs "${OUTPUT:?}/engineering" engineering
+node scripts/build.mjs "${OUTPUT:?}/godot" godot
 node scripts/build.mjs "${OUTPUT:?}/godot-review" godot-review
 ```
 
-`--squad` 指定队目录名，只读这一队和共用材料。省略它会读取全部团队并检查兼容性。`engineering` 和 `godot-review` 是场景 ID。使用系统 `zip` 和 `unzip` 的维护者可运行 `node scripts/package.mjs "${OUTPUT:?}/assets"` 生成全部 ZIP 及校验清单。版本迁移见[更新记录](CHANGELOG.md)。
+`--squad` 指定队目录名，只读这一队和共用材料。省略它会读取全部团队并检查兼容性。`engineering`、`godot` 和 `godot-review` 是场景 ID。使用系统 `zip` 和 `unzip` 的维护者可运行 `node scripts/package.mjs "${OUTPUT:?}/assets"` 生成全部 ZIP 及校验清单。版本迁移见[更新记录](CHANGELOG.md)。

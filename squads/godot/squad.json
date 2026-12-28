@@ -2,7 +2,7 @@
   "name": "Godot 4.x 游戏开发小队",
   "description": "1 个 Coordinator（游戏制作人）+ 5 个 Godot 专职岗位（游戏策划、引擎架构师、玩法系统工程师、表现与界面工程师、游戏测试工程师），配套 6 个公开 Godot 协作与岗位 Skills。",
   "coordinator": "godot-producer",
-  "orcaProfile": "godot-review",
+  "orcaProfile": "godot",
   "sharedSkills": ["squad-orchestration", "knowledge-retrospective"],
   "roles": [
     {
@@ -105,7 +105,15 @@
   ],
   "profiles": [
     {
+      "id": "godot",
+      "mode": "delivery",
+      "when": "游戏小队或 Godot 小队协作，包括只评方案、制作和验收",
+      "workflow": "workflows/godot.md",
+      "coreSkills": ["godot-squad-protocol", "godot-game-design", "godot-architecture", "godot-gameplay", "godot-ui-techart", "godot-qa"]
+    },
+    {
       "id": "godot-review",
+      "personal": false,
       "mode": "plan",
       "when": "游戏小队给出 Godot 界面方案并独立复核",
       "workflow": "workflows/godot-review.md",

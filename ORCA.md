@@ -26,8 +26,14 @@ orca skills installed
 
 1. **导入小队范围**：确认仅导入 **通用软件研发小队（6 Bot + 2 共享 Skill）**、仅导入 **Godot 4.x 游戏开发小队（6 Bot + 8 Skill）**，还是 **全部双小队（12 Bot + 8 Skill）**。
 2. **各小队 Coordinator 称呼**：研发小队默认 `Tony桑`，Godot 小队默认 `Kojima桑`。均可按用户偏好替换为自定义名称（如 `Squad Lead`、`游戏制作人`）。
-3. **各岗位运行引擎、默认模型与推理强度**：完全尊重用户本机已安装引擎（`orca agent installed`），不套用仓库作者的环境偏好。请与用户确认所选小队全部 Bot 各自要通过 `orca bot set` 显式固定的 `<agent>`、`<model>` 与 `<effort>`（防止 Home Chat 或共享群聊因缺 `options.model` 导致静默降级）。若主会话与专职 Bot 默认引擎不同，Coordinator 经 `preflight` 仍可直接在专职 Bot 目录按需启动匹配平台的对话。若用户显式选择按岗混编引擎，则按显式目标四项核验。
+3. **各岗位运行设置**。核对本机可用引擎与 Bot 默认的模型和推理强度。升级时沿用原设置。首次配置或用户要求变更时再确认具体选项。若主会话与专职 Bot 默认引擎不同，可用 `preflight` 核对目标对话，不能凭岗位名称推断。
 4. **已有同名 Bot 处理方式**：若 `orca bot list` 已存在同名或同职责 Bot，确认是“自动备份原 `SOUL.md` / `memory/engineering-principles.md` 后更新”还是“跳过该 Bot”。
+
+每个岗位的映射只接受 `dir`、`name`、`techSkill`、`localNote`、`managePrinciples`、`botSkills`。同步前会检查所有已填写的岗位。旧映射若含其他自定义字段，保留原件，在副本中确认用途后再迁移。
+
+个别岗位可以在本机映射的 `roles.<slug>` 内设置单行 `localNote`，渲染时追加到该 Bot 的职责末尾，反向比对时剥离未修改的补充。对本机自行维护的工程原则设置 `managePrinciples: false`，同步将跳过该岗的 `memory/engineering-principles.md`。这两项仅用于本地 Orca 适配，不写入个人包。映射中不要放凭据。
+
+若个人客户端也会扫描共享目录，可在需要某个宿主专用技能的岗位映射内设置 `"botSkills": ["squad-orchestration"]`。只要指定了接收岗位，这项技能仅从同一份源码部署到这些 Bot 的 `skills/`，不再写共享目录。不能同时配置该技能的路径覆写或批量软链。先核对并备份旧入口，已有软链和共享副本不会被自动删除。
 
 ## 3. 生成兼容预览，确认导入计划
 
@@ -40,8 +46,8 @@ node scripts/build.mjs "${OUTPUT:?}/orca-roles" --orca-preview
 只预览一队时可追加 `--squad engineering` 或 `--squad godot`。从预览目录读取 `roles/<slug>/role.json`、完整的 `SOUL.md` 和已有的工程原则。只做预检时不运行这一步。
 
 确认以下内容后再开始安装。
-- 将安装到 `~/.agents/skills/` 的所选小队全局 Skills（研发小队：`squad-orchestration`、`knowledge-retrospective`。启用 Godot 小队时另含 `godot-squad-protocol`、`godot-game-design`、`godot-architecture`、`godot-gameplay`、`godot-ui-techart`、`godot-qa`）及按已安装引擎按需同步的软链目录（例如 `~/.claude/skills/`）。
-- 将通过 `orca bot create --offer` 提议新建的 Bot 列表、将更新的既有 Bot 列表，以及导入后将为全部启用 Bot 执行的 `orca bot set` 默认模型与推理强度固定命令清单。
+- 按本机映射列出各技能的接收岗位、共享目标及已有链接。使用 Magpie 分发个人团队时，先把仍依赖共享路径的 Bot 切换为按岗安装，再按[个人安装手册](PERSONAL.md#可选用-magpie-分发团队技能)迁移客户端。
+- 分开列出待创建的 Bot、要更新的岗位说明、需要保留的私人内容，以及用户另行要求变更的运行设置。
 - **升级兼容性提示（`v1.3.x → v2.0.0`）**：若是从 v1.x 升级，明确说明 v2 将运行配置核验改为 Coordinator 单侧 `preflight` + 签收前复核，必须一次性全量更新 Coordinator、所选小队全部专职 Bot 与 `squad-orchestration`，避免新旧混用导致核验断链。
 - **明确列出绝对不会触碰的范围**：绝不手工编辑 `bot.json`（仅在用户确认后通过原生 `orca bot set` 显式固定默认模型与推理强度），不触碰系统自动生成的 `AGENTS.md`/`CLAUDE.md`、已有账号/认证信息、已有 `MEMORY.md` 个人事实、仓库领域记忆、`memory/archive/` 与 `memory/journal/`。
 
@@ -50,10 +56,11 @@ node scripts/build.mjs "${OUTPUT:?}/orca-roles" --orca-preview
 ## 4. 安全执行导入 / 升级
 
 1. **备份并记录范围**。在用户选定的仓外目录备份将修改的 `SOUL.md`、工程原则和自管技能文件。记录新增项、链接指向、经授权追加的记忆索引行，以及各 Bot 原有的引擎、模型和推理强度，未设置也要注明。不要复制私人记忆或凭据。每次操作前核对原状，完成后记录文件摘要或实际设置。
-2. **安装所选小队的全局 Skills**。先核实每个目标的实际路径和管理方。看到 `.magpie-library` 标记、遇到 Magpie 或其他管理器、已有不同来源的同名文件或失效链接，保留原件并停止。需要交给管理器时使用它的原生导入，不能向其私有目录写文件。
-   - 按同版清单的 `publicFiles` 逐文件复制已确认自管的 Orca Skill 到 `~/.agents/skills/`。升级 `squad-orchestration` 时一并安装 `scripts/vendor/smol-toml.cjs` 和同版 `scripts/runtime_inspect.mjs`，后者保留执行权限 `0755`。导入不授权自动执行其他技能脚本。
-   - 仅当用户选择共享给 Claude 且对应路径空缺时，创建指向 `~/.agents/skills/<name>` 的软链（不复制物理副本。Antigravity 与新版 Codex 原生读取 `~/.agents/skills/`）。
-   - 验证 `orca skills installed` 中每个已安装 Skill 均指向 `~/.agents/skills/` 单一物理来源、无重复物理副本冲突（注：若在 `~/.claude/skills/` 创建了指向 `~/.agents/skills/<name>` 的同源软链，`orca skills installed` 会在不同扫描目录来源下各列 1 条指向同一源目录的记录，属正常现象。只需排查是否存在两份独立物理目录副本）。
+2. **按实际归属安装技能**。逐项核实目录和维护者。只处理本次获准的自管目标。遇到管理器标记、来源不明或链接失效时先核实，不写其他管理器的私有目录。
+   - **岗位专用**。在本机映射中为每个接收岗位合并 `botSkills`，保留已有项。例如游戏 QA 同时需要游戏协作协议、测试方法和原有固定 Bot 协议时，使用 `["squad-orchestration", "godot-squad-protocol", "godot-qa"]`。按实际接收者列全，不能只写一个岗。先在隔离副本预览。对旧链接记录原指向，备份后只移开已核实的链接本身，再把完整目录放到该 Bot 的 `skills/`。
+   - **共享**。只有未指定接收岗位的自管技能才使用共享目标。按同版 `publicFiles` 逐文件核对。升级任一份 `squad-orchestration` 时同时更新 `scripts/vendor/smol-toml.cjs` 和 `scripts/runtime_inspect.mjs`，保留检查器执行权限。
+   - 仅对仍由用户自管的共享技能，在用户选定 Claude 且对应位置空缺时创建同源链接。
+   - 核对全局入口及每个接收岗位的实际文件。按岗生成的副本应与同版源码一致，不能依赖个人客户端的分发路径。
 3. **创建缺失 Bot**：
    - 对用户本机尚未存在的角色，使用 Orca 原生命令逐个发卡创建：
      ```bash
@@ -62,10 +69,11 @@ node scripts/build.mjs "${OUTPUT:?}/orca-roles" --orca-preview
    - 等用户在 Orca 卡片点击创建完成，再通过 `orca bot list --json` 确认新 Bot 目录位置。
 4. **写入角色 `SOUL.md` 与 `memory/engineering-principles.md`**：
    - 从上述预览读取 `roles/<slug>/SOUL.md` 及可选的 `roles/<slug>/memory/engineering-principles.md`，确认差异后写入对应 Bot 目录（若用户自定义了 Coordinator 名称，仅替换首行 `# <名称>`）。
+   - 先按实际映射渲染并核对 `localNote`。对 `managePrinciples: false` 的岗位保留原工程原则，跳过该文件的写入。
    - 如果用户为研发专职岗位指定了自有专业技术 Skill，在生成的 Bot 正文末尾按 `scripts/sync.mjs` 的 `renderSoul` 格式追加本地方法提示。Godot 专职岗位默认直接使用内置公开 `godot-*` Skill。
    - 仅在预览确有相应工程原则且已获记忆写入授权时，若该 Bot 的 `MEMORY.md` 尚未索引 `memory/engineering-principles.md`，可在不删除既有内容的前提下追加一行入口。**绝不直接删改已有 `MEMORY.md` 词条**（如需移除过时词条，只能经用户同意后使用 `orca bot memory forget`）。
-5. **为全部启用 Bot 显式固定默认模型与推理强度（强制防降级）**：
-   - 经用户确认后，对所选小队全部 Bot（新建与既有 Bot 均须核验补齐）逐一执行原生命令：
+5. **核对启用 Bot 的默认模型与推理强度**：
+   - 只升级技能或岗位说明时，保持已有默认值。仅对用户明确要设置的 Bot 执行原生命令：
      ```bash
      orca bot set --bot '<名>' --agent '<agent>' --model '<model>' --effort '<effort>'
      ```
@@ -76,17 +84,17 @@ node scripts/build.mjs "${OUTPUT:?}/orca-roles" --orca-preview
 执行以下验证并向用户汇报结果：
 
 ```bash
-# 1. 验证 Node.js 版本（需 24）与已安装全局 Skills 可发现且无重复物理副本
-# （注：同源软链在不同目录来源下各列一条属正常现象）
+# 1. 核对 Node.js 24 和全局入口。按岗安装时另查 Bot 目录，不能用全局列表判断缺失。
 node -v
 orca skills installed | grep -E '^(squad-orchestration|knowledge-retrospective|godot-(squad-protocol|game-design|architecture|gameplay|ui-techart|qa)) ' -A 2
 
-# 2. 验证全部启用 Bot 均已显式固定默认模型与推理强度
+# 2. 核对 Bot 名册，并检查本次明确要求调整的设置
 orca bot list --json
 
 # 3. 在本机 macOS 上验证多引擎只读配置检查器与 v2 单侧 preflight（若当前位于 Orca 会话内）
-node ~/.agents/skills/squad-orchestration/scripts/runtime_inspect.mjs inspect
-node ~/.agents/skills/squad-orchestration/scripts/runtime_inspect.mjs preflight --target-bot '<任一已导入专职Bot名>'
+# ORCA_SKILL_DIR 指向已核实的实际协议目录，例如总控 Bot 的 skills/squad-orchestration。
+node "${ORCA_SKILL_DIR:?}/scripts/runtime_inspect.mjs" inspect
+node "${ORCA_SKILL_DIR:?}/scripts/runtime_inspect.mjs" preflight --target-bot '<任一已导入专职Bot名>'
 ```
 
 向用户交付源清单版本、已启用小队、核验结果、备份位置和未解决项。下次升级先比对上次记录，保留用户改动。

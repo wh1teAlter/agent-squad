@@ -43,7 +43,7 @@ const FORBIDDEN_ABS_HOME_PATTERNS = [
 ];
 
 const TILDE_PATH_RE = /~\/[A-Za-z0-9._-]+(?:\/[^\s"'`<>()[\],;:（）「」【】、，；：]*)?/g;
-const ALLOWED_TILDE_PREFIX_RE = /^~\/(?:\.orca|\.agents|\.claude|\.codex|\.config|\.gemini)(?:\/|$)/;
+const ALLOWED_TILDE_PREFIX_RE = /^~\/(?:\.orca|\.agents|\.agent-squad\/skills|\.claude|\.codex|\.config|\.gemini)(?:\/|$)/;
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/gi;
 const ALLOWED_EMAIL_DOMAINS = new Set([
