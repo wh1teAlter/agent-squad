@@ -92,7 +92,7 @@ test('personal profiles share a user layout without a project rule, settings or 
 test('shared personal files have one owner list and a more permissive profile cannot win by order', async t => {
   const tmp = scratch(t);
   const copy = path.join(tmp, 'copy');
-  for (const item of ['scripts/build.mjs', 'scripts/definitions.mjs', 'PERSONAL.md', 'COORDINATION.md',
+  for (const item of ['scripts/build.mjs', 'scripts/definitions.mjs', 'PERSONAL.md', 'rules', 'COORDINATION.md',
     'squad.manifest.json', 'skills', 'squads/engineering']) {
     fs.cpSync(path.join(ROOT, item), path.join(copy, item), { recursive: true });
   }

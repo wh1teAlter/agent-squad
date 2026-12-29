@@ -28,6 +28,8 @@
 
 表格展示的是文件名后缀。下载后先核对随版本提供的 `SHA256SUMS`。个人包和项目包都由你选择的 Agent 按包内 `IMPORT.md` 导入。预览变更与冲突、确认范围、安装、另开会话验收。保留原包和安装记录，以便升级和撤回。
 
+**只需要 macOS 上的 Chrome / Chromium 自动化测试隔离规则？** 在含 `optionalRules` 的 Personal 包内，按 `personal/IMPORT.md` 单选 `chrome-testing`、客户端和账号即可，无须安装团队。默认安装团队不写全局规则。维护者也使用同版包内手册，它由源仓 [PERSONAL.md](PERSONAL.md) 生成。构建和解包不会修改客户端。
+
 个人团队的技能统一安装在 `~/.agent-squad/skills/`。默认用目录链接让客户端发现它们。也可以[交给 Magpie 分发](PERSONAL.md#可选用-magpie-分发团队技能)，只给团队入口和核心方法设置直连。切换方式不用搬动技能正文。
 
 ## 团队怎么工作

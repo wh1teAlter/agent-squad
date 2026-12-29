@@ -1,12 +1,13 @@
 // Maintainer build only. Never reads a user mapping or writes to a client.
 import assert from 'node:assert/strict';
+import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { ROOT, read, skillFiles, checkSkillHeader, loadManifest, selectTeam, nativeName, job, coordination, orcaRoles, orcaSoul } from './definitions.mjs';
+import { ROOT, read, content, skillFiles, checkSkillHeader, loadManifest, selectTeam, nativeName, job, coordination, orcaRoles, orcaSoul } from './definitions.mjs';
 
 const shared = ['codex', 'antigravity'];
 const releaseStatus = manifest => manifest.version.includes('-') ? 'preview' : 'stable';
@@ -202,6 +203,29 @@ export function build(destination, id, squadId) {
   return bundle;
 }
 
+// These are static materials, never client targets. The leading LF belongs to the fragment.
+export function renderOptionalRules(sources) {
+  const file = 'rules/chrome-testing.md';
+  const raw = read(file, null);
+  assert.ok(isUtf8(raw) && !raw.includes(13), `Expected UTF-8 with LF in ${file}`);
+  const body = content(file);
+  assert.equal(body, raw.toString().trim(), `Source changed while reading ${file}`);
+  assert.doesNotMatch(body, /^---|<!--\s*agent-squad\b|rule:chrome-testing\b/i, `Unexpected frontmatter or marker in ${file}`);
+
+  const description = 'macOS 自动化测试启动 Chrome/Chromium 时使用 mock keychain 与独立可丢弃测试资料目录。';
+  const fragment = `\n<!-- agent-squad rule:chrome-testing begin -->\n${body}\n<!-- agent-squad rule:chrome-testing end -->\n`;
+  const header = `---\ntrigger: always_on\ndescription: ${JSON.stringify(description)}\n---\n`;
+  function material(kind, text) {
+    const source = `payload/rules/chrome-testing.${kind}.md`;
+    sources.set(source, text);
+    return { source, sha256: createHash('sha256').update(text).digest('hex') };
+  }
+  return [{ id: 'chrome-testing', description, materials: {
+    fragment: material('fragment', fragment),
+    antigravity: material('antigravity', header + fragment),
+  } }];
+}
+
 // Personal bundles contain only portable files. Installation is a separate, authorized step.
 export function buildPersonal(destination, squadId) {
   const manifest = loadManifest(squadId);
@@ -241,6 +265,7 @@ export function buildPersonal(destination, squadId) {
     scope: 'personal', status: releaseStatus(manifest), sourceVersion: manifest.version,
     // Skill content has one home. Targets still describe the client's discovery paths.
     skillRoot: '.agent-squad/skills', profiles, files: [...targets.values()],
+    optionalRules: renderOptionalRules(sources),
   };
   sources.set('IMPORT.md', importGuide(read('PERSONAL.md'), sources));
   sources.set('bundle.json', json(bundle));

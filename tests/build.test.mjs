@@ -207,6 +207,28 @@ test('engineering preserves its six original roles and grants edits only to decl
   }
 });
 
+test('project, portable, Orca preview and offline mappings work with no rule sources', async t => {
+  const tmp = fs.realpathSync(fresh(t));
+  const copy = path.join(tmp, 'fixture');
+  for (const name of ['scripts', 'squad.manifest.json', 'skills', 'squads', 'COORDINATION.md', 'PROJECT.md']) {
+    fs.cpSync(path.join(root, name), path.join(copy, name), { recursive: true });
+  }
+  assert.ok(!fs.existsSync(path.join(copy, 'rules')));
+  const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
+  const project = fixture.build(path.join(tmp, 'project'), 'engineering');
+  assert.ok(!('optionalRules' in project));
+  fixture.buildPortable(path.join(tmp, 'portable'));
+  assert.deepEqual(fs.readdirSync(path.join(tmp, 'portable')).sort(), ['IMPORT.md', 'skills', 'teams']);
+  fixture.buildOrcaPreview(path.join(tmp, 'preview'));
+  const { loadManifest } = await import(pathToFileURL(path.join(copy, 'scripts/definitions.mjs')));
+  const { collectPairs } = await import(pathToFileURL(path.join(copy, 'scripts/sync.mjs')));
+  const pairs = collectPairs(loadManifest(), {
+    botsRoot: path.join(tmp, 'bots'), roles: { coordinator: { dir: 'lead' } }, skills: [],
+  });
+  const soul = pairs.find(p => p.repoPath === path.join(copy, 'squads/engineering/roles/coordinator/SOUL.md'));
+  assert.equal(soul.expectedBytes.toString(), read(tmp, 'preview/roles/coordinator/SOUL.md'));
+});
+
 test('missing or extra skill files stop packaging before output is created', async t => {
   const tmp = fresh(t);
   const copy = path.join(tmp, 'fixture');
@@ -232,7 +254,7 @@ test('missing or extra skill files stop packaging before output is created', asy
 test('embedded jobs and workflows cannot keep source-relative paths, even to an existing file', async t => {
   const tmp = fresh(t);
   const copy = path.join(tmp, 'source');
-  for (const f of ['scripts', 'COORDINATION.md', 'PROJECT.md', 'PERSONAL.md', 'squad.manifest.json', 'skills', 'squads']) {
+  for (const f of ['scripts', 'COORDINATION.md', 'PROJECT.md', 'PERSONAL.md', 'rules', 'squad.manifest.json', 'skills', 'squads']) {
     fs.cpSync(path.join(root, f), path.join(copy, f), { recursive: true });
   }
   const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
@@ -360,7 +382,7 @@ test('a third team, its editor, an additional attachment and an arbitrary headin
 test('a scoped build ignores broken siblings and rejects cross-squad paths and links', async t => {
   const tmp = fresh(t);
   const copy = path.join(tmp, 'fixture');
-  for (const name of ['scripts', 'squad.manifest.json', 'skills', 'squads/engineering', 'squads/godot', 'COORDINATION.md', 'PROJECT.md', 'PERSONAL.md']) {
+  for (const name of ['scripts', 'squad.manifest.json', 'skills', 'squads/engineering', 'squads/godot', 'COORDINATION.md', 'PROJECT.md', 'PERSONAL.md', 'rules']) {
     fs.cpSync(path.join(root, name), path.join(copy, name), { recursive: true });
   }
   const script = path.join(copy, 'scripts/build.mjs');
@@ -387,7 +409,7 @@ test('a scoped build ignores broken siblings and rejects cross-squad paths and l
 test('identical local role names never change another roster or hijack Orca mappings', async t => {
   const tmp = fresh(t);
   const copy = path.join(tmp, 'fixture');
-  for (const file of ['scripts', 'squad.manifest.json', 'skills', 'squads/engineering', 'COORDINATION.md', 'PERSONAL.md']) {
+  for (const file of ['scripts', 'squad.manifest.json', 'skills', 'squads/engineering', 'COORDINATION.md', 'PERSONAL.md', 'rules']) {
     fs.cpSync(path.join(root, file), path.join(copy, file), { recursive: true });
   }
   const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
@@ -443,7 +465,7 @@ test('skill headers reject empty or malformed YAML and instructions', () => {
 test('every native or portable profile discloses script attachments, including in a new squad', async t => {
   const tmp = fresh(t);
   const copy = path.join(tmp, 'source');
-  for (const f of ['scripts', 'COORDINATION.md', 'PROJECT.md', 'PERSONAL.md', 'squad.manifest.json', 'skills', 'squads']) {
+  for (const f of ['scripts', 'COORDINATION.md', 'PROJECT.md', 'PERSONAL.md', 'rules', 'squad.manifest.json', 'skills', 'squads']) {
     fs.cpSync(path.join(root, f), path.join(copy, f), { recursive: true });
   }
   const write = (file, data) => {

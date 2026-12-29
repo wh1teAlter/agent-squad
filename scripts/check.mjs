@@ -9,12 +9,14 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-import { ROOT, loadManifest, skillFiles, job, orcaRoles, orcaSoul, coordination } from './definitions.mjs';
+import { ROOT, content, loadManifest, skillFiles, job, orcaRoles, orcaSoul, coordination } from './definitions.mjs';
+import { renderOptionalRules } from './build.mjs';
 const EXAMPLE_MAPPING = path.join(ROOT, 'local.mapping.example.json');
 const LOCAL_MAPPING = path.join(ROOT, 'local.mapping.json');
 
@@ -229,6 +231,7 @@ function checkLayout(manifest) {
     assert.ok(entries.every(e => files ? e.isFile() : e.isDirectory()), `Unexpected entry in ${dir}`);
     assert.deepEqual(entries.map(e => e.name).sort(), [...new Set(names)].sort(), `Check registered files in ${dir}`);
   }
+  check('rules', ['chrome-testing.md'], true);
   check('skills', manifest.skills.filter(s => s.scope).map(s => s.name));
   for (const team of manifest.squads) {
     const base = `squads/${team.id}`;
@@ -237,6 +240,29 @@ function checkLayout(manifest) {
     check(`${base}/workflows`, manifest.profiles.filter(p => p.squad === team.id).map(p => path.basename(p.workflow)), true);
     check(`${base}/hosts`, team.orcaProfile ? ['orca.md'] : [], true);
   }
+}
+
+function checkOptionalRules() {
+  const sources = new Map();
+  const rules = renderOptionalRules(sources);
+  assert.equal(rules.length, 1);
+  const [{ id, description, materials }] = rules;
+  assert.equal(id, 'chrome-testing');
+  assert.equal(sources.size, 2);
+  const fragment = sources.get('payload/rules/chrome-testing.fragment.md');
+  const begin = '<!-- agent-squad rule:chrome-testing begin -->';
+  const end = '<!-- agent-squad rule:chrome-testing end -->';
+  assert.equal(fragment, `\n${begin}\n${content('rules/chrome-testing.md')}\n${end}\n`);
+  assert.equal(fragment.split(begin).length, 2);
+  assert.equal(fragment.split(end).length, 2);
+  const header = `---\ntrigger: always_on\ndescription: "${description}"\n---\n`;
+  assert.equal(sources.get('payload/rules/chrome-testing.antigravity.md'), header + fragment);
+  for (const kind of ['fragment', 'antigravity']) {
+    const source = `payload/rules/chrome-testing.${kind}.md`;
+    const sha256 = createHash('sha256').update(sources.get(source)).digest('hex');
+    assert.deepEqual(materials[kind], { source, sha256 });
+  }
+  console.log('[OK] optional personal rule: fragment, Antigravity header and digests verified');
 }
 
 function checkSkills(manifest) {
@@ -392,6 +418,7 @@ function main() {
   }
 
   checkLayout(manifest);
+  checkOptionalRules();
   checkSkills(manifest);
   const validRoleSlugs = checkRoles(manifest);
   checkExampleMapping(validRoleSlugs);
