@@ -50,7 +50,7 @@ test('native roles, Orca preview and sync share complete duties, including role 
       if (source.includes('/scripts/') || source.endsWith('.mjs')) assert.ok(guide.includes(source));
     }
     assert.ok(entry.includes(read(root, p.workflow).trim()));
-    assert.match(entry, /begin -->\n[^\n]+其他任务和受委派岗位请忽略本段/);
+    assert.match(entry, /begin -->\n[^\n]+其他任务和受委派岗位不适用本段/);
     if (p.mode === 'plan') assert.match(entry, /本项目文件.*技能的正文和附件/);
     for (const role of [lead, ...specialists]) {
       const name = nativeName(role);
@@ -110,7 +110,7 @@ test('two Codex specialists, six Markdown roles, one scoped lead and no nested d
   const lead = 'squad-godot-producer';
   assert.match(entry, /仅当用户明确.*根会话/);
   assert.match(entry, /同一问题两轮/);
-  assert.match(entry, /未确认停止.*不接写权/);
+  assert.match(entry, /未确认停止.*不移交写入权限/);
   assert.match(entry, /岗位未加载.*不得让通用代理/);
   assert.doesNotMatch(entry, /CASE\.md|squad-orchestration|godot-ui-techart|references\//);
   assert.ok(!fs.existsSync(path.join(dir, 'codex', lead + '.toml')));
@@ -118,7 +118,8 @@ test('two Codex specialists, six Markdown roles, one scoped lead and no nested d
     const [, claude, body] = read(dir, `claude/${name}.md`).split('---\n');
     const [, ag, other] = read(dir, `antigravity/${name}.md`).split('---\n');
     assert.equal(body, other);
-    assert.ok(ag.startsWith(`name: ${name}\n`) && claude.startsWith(`name: ${name}\n`));
+    assert.ok(ag.startsWith(`name: ${name === lead ? 'Kojima' : name}\n`));
+    assert.ok(claude.startsWith(`name: ${name}\n`));
     assert.match(ag, /commandExecutionPolicy: "off"/);
     assert.doesNotMatch(body, /CASE\.md|母 Item|Worker|godot-ui-techart|references\//);
     if (name === lead) {
@@ -156,9 +157,9 @@ test('build refuses an existing output or a directory inside the source tree', t
 test('the two teams share receipt and pause rules without leaking roles or granting a new sandbox', t => {
   const dir = fresh(t);
   const rules = read(root, 'COORDINATION.md').trim();
-  assert.match(rules, /派单不指定技能名或附件路径/);
+  assert.match(rules, /协调器不指定技能名或附件路径/);
   assert.match(rules, /缺段.*不签收/);
-  assert.match(rules, /未确认停止.*不接写权/);
+  assert.match(rules, /未确认停止.*不移交写入权限/);
   for (const [profile, lead] of [['engineering', 'squad-coordinator'], ['godot-review', 'squad-godot-producer']]) {
     const output = path.join(dir, profile);
     build(output, profile);
@@ -172,6 +173,19 @@ test('the two teams share receipt and pause rules without leaking roles or grant
   }
 });
 
+test('project leads keep their IDs and paths, with the right name on each client', t => {
+  const tmp = fresh(t);
+  for (const [id, key, name] of [['engineering', 'squad-coordinator', 'Tony'],
+    ['godot', 'squad-godot-producer', 'Kojima'], ['godot-review', 'squad-godot-producer', 'Kojima']]) {
+    const dir = path.join(tmp, id);
+    assert.equal(build(dir, id).coordinator, key);
+    assert.ok(read(dir, 'entry.md').includes(name));
+    assert.ok(read(dir, `antigravity/${key}.md`).startsWith(`---\nname: ${name}\n`));
+    assert.ok(read(dir, `claude/${key}.md`).startsWith(`---\nname: ${key}\n`));
+    assert.ok(!fs.existsSync(path.join(dir, `codex/${key}.toml`)));
+  }
+});
+
 test('engineering preserves its six original roles and grants edits only to declared writers', t => {
   const output = path.join(fresh(t), 'engineering');
   assert.equal(build(output, 'engineering').profile, 'engineering');
@@ -181,7 +195,8 @@ test('engineering preserves its six original roles and grants edits only to decl
   const coordinator = read(output, 'claude/squad-coordinator.md');
   for (const slug of ['frontend-engineer', 'backend-engineer']) assert.ok(members.find(r => r.slug === slug)?.mayEdit);
   assert.ok(!members.find(r => r.slug === 'qa-engineer').mayEdit);
-  assert.match(entry, /写入范围互不重叠/);
+  const workflow = read(root, 'squads/engineering/workflows/engineering.md').trim();
+  assert.ok(workflow && coordinator.includes(workflow) && entry.includes(workflow));
   for (const r of members) {
     const name = nativeName(r);
     const writer = r.mayEdit === true;
@@ -203,7 +218,7 @@ test('engineering preserves its six original roles and grants edits only to decl
     const toml = read(output, `codex/${name}.toml`);
     assert.equal(JSON.parse(toml.match(/^developer_instructions = (.+)$/m)[1]), body.trim());
     assert.doesNotMatch(toml, /sandbox_mode|approval_policy/);
-    assert.match(body, writer ? /仅改派单明确列出/ : /全程只读/);
+    assert.match(body, writer ? /仅可修改委派任务明确列出/ : /全程只读/);
   }
 });
 
@@ -431,6 +446,14 @@ test('identical local role names never change another roster or hijack Orca mapp
   const bad = path.join(tmp, 'bad');
   assert.throws(() => fixture.buildPersonal(bad), /duplicate native role name/);
   for (const r of team.roles) delete r.nativeName;
+  const copyLead = team.roles.find(r => r.kind === 'coordinator');
+  copyLead.callName = 'tony';
+  write();
+  assert.throws(() => fixture.buildPersonal(bad), /duplicate.*name/);
+  copyLead.callName = 'bad/name';
+  write();
+  assert.throws(() => fixture.buildPersonal(bad), /callName/);
+  delete copyLead.callName;
   write();
   const both = fixture.buildPersonal(path.join(tmp, 'after'));
   assert.deepEqual(both.files.filter(f => f.profiles.includes('engineering')), baseline.files);
@@ -511,7 +534,7 @@ test('portable teams preserve duties and constraints without native configuratio
     const file = `teams/${profile.id}.md`;
     assert.ok(read(output, 'IMPORT.md').includes(file));
     const text = read(output, file);
-    assert.match(text, /单会话自检不能算独立复核/);
+    assert.match(text, /单会话自检不能代替独立复核/);
     assert.doesNotMatch(text, /squad-orchestration|Worker|母 Item|\.codex|\.claude|\.gemini/);
     assert.ok(text.includes(read(root, profile.workflow).trim()));
     const { lead, specialists } = selectTeam(m, profile.id);

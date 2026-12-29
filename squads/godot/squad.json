@@ -1,6 +1,6 @@
 {
-  "name": "Godot 4.x 游戏开发小队",
-  "description": "1 个 Coordinator（游戏制作人）+ 5 个 Godot 专职岗位（游戏策划、引擎架构师、玩法系统工程师、表现与界面工程师、游戏测试工程师），配套 6 个公开 Godot 协作与岗位 Skills。",
+  "name": "Godot 游戏开发小队",
+  "description": "Godot 游戏开发小队由游戏制作人、游戏策划、引擎架构师、玩法系统工程师、表现与界面工程师和游戏测试工程师组成，提供六项可复用的专业技能。",
   "coordinator": "godot-producer",
   "orcaProfile": "godot",
   "sharedSkills": ["squad-orchestration", "knowledge-retrospective"],
@@ -13,6 +13,7 @@
       "purpose": "协调 Godot 小队，确定制作范围、交付节奏与试玩要求。",
       "recommendedSkills": ["squad-orchestration", "godot-squad-protocol", "knowledge-retrospective"],
       "title": "游戏制作人",
+      "callName": "Kojima",
       "nativeName": "squad-godot-producer"
     },
     {
@@ -20,7 +21,7 @@
       "defaultName": "游戏策划",
       "aliases": ["Game Designer", "GD"],
       "kind": "specialist",
-      "purpose": "负责 Godot 游戏的 GDD、核心循环、玩法机制、状态流转、操作手感指标、数值经济表与可验证的三分类 Game AT。",
+      "purpose": "梳理 Godot 游戏的核心循环、规则、数值和手感，提出可分别验证的规则、画面和试玩条件。",
       "recommendedSkills": ["godot-game-design"],
       "nativeName": "squad-godot-game-designer"
     },
@@ -29,7 +30,7 @@
       "defaultName": "引擎架构师",
       "aliases": ["Godot Engine Architect", "Engine Architect"],
       "kind": "specialist",
-      "purpose": "负责 Godot 4.x 引擎选型、源码调研、场景树组合建模、Resource/EventBus/碰撞层/存档契约、性能预算及独立 Cross Review。",
+      "purpose": "核查 Godot 工程现状、场景与资源依赖、接口兼容和性能风险，提出技术方案或独立审查同版变更。",
       "recommendedSkills": ["godot-architecture"],
       "nativeName": "squad-godot-engine-architect"
     },
@@ -38,7 +39,7 @@
       "defaultName": "玩法系统工程师",
       "aliases": ["Gameplay Engineer", "Systems Engineer"],
       "kind": "specialist",
-      "purpose": "负责 Godot 4.x 核心骨架、Batch 0 契约落盘、玩法机制、物理/AI/存档/关卡逻辑组件与 Headless 逻辑自测。",
+      "purpose": "按项目约定实现获准的 Godot 玩法与系统变更，核对状态流转、物理交互、关卡和存档行为并自测。",
       "recommendedSkills": ["godot-gameplay"],
       "mayEdit": true,
       "nativeName": "squad-godot-gameplay-engineer"
@@ -48,7 +49,7 @@
       "defaultName": "表现与界面工程师",
       "aliases": ["UI & Tech Art Engineer", "Tech Artist"],
       "kind": "specialist",
-      "purpose": "负责 Godot 4.x Control UI/HUD、多分辨率与焦点无障碍、GDShader、动画粒子打击感及占位优先的 2D/3D/音频资产管线。",
+      "purpose": "分析 Godot 界面、输入和可访问性问题，获准后实现界面、动效和资产变更，核对实际表现。",
       "recommendedSkills": ["godot-ui-techart"],
       "mayEdit": true,
       "nativeName": "squad-godot-ui",
@@ -59,7 +60,7 @@
       "defaultName": "游戏测试工程师",
       "aliases": ["Game QA Engineer", "Godot QA"],
       "kind": "specialist",
-      "purpose": "负责 Godot 4.x 测试策略、GUT/GdUnit4 自动化测试、孤儿节点与数值 Bot 模拟、macOS 离屏视觉验收与 Owner 试玩清单交付。",
+      "purpose": "独立复核 Godot 方案或验收同一版本的交付成果，区分规则、模拟、实际画面与人工试玩证据，报告反例和未测项。",
       "recommendedSkills": ["godot-qa", "godot-squad-protocol"],
       "nativeName": "squad-godot-qa",
       "implementation": true
@@ -70,25 +71,25 @@
       "name": "godot-squad-protocol",
       "publicFiles": ["SKILL.md", "references/godot-gates.md"],
       "orca": true,
-      "description": "Godot game squad overlay protocol: vertical slice milestones (M0-M2), Batch 0 contract lock, single-writer scene protection, L1-L4 gates, and Owner playtest gate."
+      "description": "确定制作范围、项目依据、文件负责人、同一版本的验收与试玩安排。"
     },
     {
       "name": "godot-game-design",
       "publicFiles": ["SKILL.md", "references/gdd-template.md"],
       "orca": true,
-      "description": "Godot game design, GDD authoring, core loop & balance rules, game feel parameters, and 3-category verifiable Game AT."
+      "description": "梳理玩法循环、状态、数值和体验目标，拟定可验证的验收条件。"
     },
     {
       "name": "godot-architecture",
       "publicFiles": ["SKILL.md", "references/arch-and-review-checklist.md"],
       "orca": true,
-      "description": "Godot 4.x engine architecture, scene composition, Resource/EventBus/collision/save contracts, Batch 0 design, and independent Cross Review checklist."
+      "description": "根据工程实际依赖评估技术方案与兼容风险，或独立审查变更。"
     },
     {
       "name": "godot-gameplay",
       "publicFiles": ["SKILL.md", "references/gameplay-checklist.md"],
       "orca": true,
-      "description": "Godot 4.x core systems, Batch 0 contract implementation, strongly-typed GDScript/C#, Command Seam, deterministic RNG, .uid protection, and headless tests."
+      "description": "实现获准的玩法与系统行为，检查生命周期、资源引用和可复现性。"
     },
     {
       "name": "godot-ui-techart",

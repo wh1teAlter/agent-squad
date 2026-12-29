@@ -1,4 +1,4 @@
 interface:
   display_name: "维护 Agent Squad"
   short_description: "以自然语言维护 Agent Squad 团队、岗位、工作流和能力归属"
-  default_prompt: "请用 $agent-squad-maintenance 给研发小队新增一名只读的文档审查员，并验证各端配置。"
+  default_prompt: "维护任务使用 $agent-squad-maintenance 核对团队定义、权限和各客户端的生成结果。未经用户授权，仅作只读评估。"

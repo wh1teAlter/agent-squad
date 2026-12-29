@@ -1,7 +1,7 @@
 {
   "schemaVersion": 4,
   "name": "agent-squad",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "description": "Agent Squad team definitions and portable workflows, with optional Orca v2 compatibility.",
   "orcaMinVersion": "1.4.0",
   "defaultProfile": "godot-review",
@@ -11,14 +11,14 @@
       "publicFiles": ["SKILL.md", "references/gates-and-safety.md", "references/roles-and-routing.md", "references/runtime-check.md", "scripts/runtime_inspect.mjs", "scripts/vendor/smol-toml.cjs"],
       "scope": "shared",
       "orca": true,
-      "description": "v2 squad collaboration protocol: 10-step workflow, Coordinator-side runtime preflight & read-only context-usage telemetry, context/compaction-based session handoff, clear <project · task> downstream chat naming & close-on-done hygiene, L1/L2/L3 value triage, root-cause-first autonomous convergence, and workspace protection."
+      "description": "Orca 固定团队的协作流程，涵盖职责、运行配置核验、会话交接、独立审查与工作区保护。"
     },
     {
       "name": "knowledge-retrospective",
       "publicFiles": ["SKILL.md"],
       "scope": "shared",
       "orca": true,
-      "description": "Optional experience distillation & deduplication skill for durable engineering memory."
+      "description": "用于核对已验证的工程经验、检查重复记录并确定长期知识的适用范围。"
     },
     {
       "name": "agent-squad-maintenance",

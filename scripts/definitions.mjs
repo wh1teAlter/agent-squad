@@ -162,7 +162,14 @@ export function loadManifest(only) {
   }
   // Native profiles and the legacy Orca mapping each have a flat public namespace.
   unique(orcaRoles(m).map(r => r.slug), 'Orca role');
-  unique(m.roles.map(nativeName), 'native role name');
+  const names = m.roles.map(nativeName);
+  for (const role of m.roles) {
+    if (role.callName === undefined) continue;
+    assert.equal(role.kind, 'coordinator', 'Only coordinators can have a callName');
+    assert.match(role.callName, /^[A-Za-z][A-Za-z0-9]*$/, 'Invalid coordinator callName');
+    names.push(role.callName.toLowerCase());
+  }
+  unique(names, 'native role name');
   unique(m.skills.map(s => s.name), 'skill');
   unique(m.profiles.map(p => p.id), 'profile');
   for (const sk of m.skills) {
@@ -226,7 +233,7 @@ export function orcaSoul(manifest, role) {
     const { profile } = selectTeam(manifest, team.orcaProfile);
     parts.push(coordination(profile), content(`squads/${team.id}/hosts/orca.md`));
   } else {
-    parts.push('用户直接点名时独立答复。受委派时由总控核验运行配置，完成后向委派人回报。按授权范围工作，不转派，不自审。提交、推送或发布须另获用户明确授权。收到暂停要求立即停止，向请求方说明进度。');
+    parts.push('用户直接点名时，该岗位独立答复。委派前由协调器核验运行配置，任务结束后由受委派岗位向委派方报告。该岗位不得再次委派或对本人产出作独立审查。提交、推送或发布须另获用户明确授权。收到暂停要求后立即停止并说明进度。');
   }
   return parts.join('\n\n') + '\n';
 }

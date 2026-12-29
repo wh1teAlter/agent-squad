@@ -457,7 +457,7 @@ fs.symlinkSync = (target, dest) => {
     fs.writeFileSync(path.join(root, 'local.mapping.json'), JSON.stringify(mapping));
     const original = fs.readFileSync(source, 'utf8');
     const full = soulFor(slug);
-    const stale = full.replace('写入范围互不重叠', '旧版本条件');
+    const stale = full.replace(original.trim(), '旧版本条件');
     assert.notEqual(stale, full);
     fs.writeFileSync(bot, stale);
     const run = spawnSync(process.execPath, ['scripts/sync.mjs', 'export'], { cwd: root, encoding: 'utf8' });

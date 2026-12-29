@@ -68,7 +68,7 @@ test('personal profiles share a user layout without a project rule, settings or 
       assert.equal(/^tools: .*Edit/m.test(cc), canEdit);
       assert.equal(/^tools: .*edit_file/m.test(ag), canEdit);
       assert.match(ag, /mainAgent: true\nsubagent: true/);
-      for (const output of [cx, ag]) assert.match(output, /用户直接点名时独立答复.*受委派时只向委派人回报/);
+      for (const output of [cx, ag]) assert.match(output, /用户直接点名时.*独立答复.*受委派时只向委派方报告/);
       assert.match(cc, /~\/\.claude\/skills/);
       assert.doesNotMatch(cc, /^tools:.*\bBash\b/m);
       assert.doesNotMatch(ag, /^tools:.*\brun_command\b/m);
@@ -87,6 +87,23 @@ test('personal profiles share a user layout without a project rule, settings or 
     }
   }
   assert.throws(() => buildPersonal(dest), { code: 'EEXIST' });
+});
+
+test('one named coordinator per client and team, using existing installation targets', t => {
+  const dir = path.join(scratch(t), 'personal');
+  const { files } = buildPersonal(dir);
+  for (const [id, key, name] of [['engineering', 'squad-coordinator', 'Tony'], ['godot', 'squad-godot-producer', 'Kojima']]) {
+    const entry = fs.readFileSync(path.join(dir, `payload/agents/skills/squad-${id}/SKILL.md`), 'utf8');
+    assert.ok(entry.includes(name));
+    for (const [client, target, field] of [
+      ['codex', `.codex/agents/${key}.toml`, `name = "${name}"`],
+      ['antigravity', `.gemini/config/agents/${key}.md`, `---\nname: ${name}`],
+    ]) {
+      const leads = files.filter(f => f.clients.includes(client) && f.target.includes('/agents/') &&
+        fs.readFileSync(path.join(dir, f.source), 'utf8').startsWith(field + '\n'));
+      assert.deepEqual(leads.map(f => [f.target, f.profiles]), [[target, [id]]]);
+    }
+  }
 });
 
 test('shared personal files have one owner list and a more permissive profile cannot win by order', async t => {
