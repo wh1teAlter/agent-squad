@@ -44,7 +44,7 @@
 
 ## 新增岗位
 
-以新增只读文档审查员为例。维护者在 `squads/engineering/squad.json` 的 `roles` 数组加入一项，在该队目录新建 `roles/docs-reviewer/SOUL.md`。普通原生岗位无需新增 Orca 映射、记忆文件或手写 `role.json`。
+以新增只读文档审查员为例。维护者在 `squads/web/squad.json` 的 `roles` 数组加入一项，在该队目录新建 `roles/docs-reviewer/SOUL.md`。普通原生岗位无需新增 Orca 映射、记忆文件或手写 `role.json`。
 
 ```json
 {

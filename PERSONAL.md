@@ -70,11 +70,13 @@ description: "macOS 自动化测试启动 Chrome/Chromium 时使用 mock keychai
 
 | 协调器 | Codex 与 Antigravity 的 `name` | 保留的文件名主干 | 主会话团队入口 |
 |---|---|---|---|
-| 研发总控 | `Tony` | `squad-coordinator` | `squad-engineering` |
+| Web 研发总控 | `Tony` | `squad-coordinator` | `squad-web` |
 | Godot 游戏制作人 | `Kojima` | `squad-godot-producer` | `squad-godot` |
 | 桌面研发总控 | `Ada` | `squad-desktop-lead` | `squad-desktop` |
 
-升级时按原路径更新同一份受管文件。先查个人和项目范围内的同名角色，遇到冲突先停止。按名称调用的脚本需要使用新 `name`，旧文件名不提供第二个原生别名。保留旧包与旧记录用于撤回，不得并装两份协调器。
+Web Team 的团队入口由 `squad-engineering` 更名为 `squad-web`。安装者按旧记录核对入口归属、摘要和使用方，由原管理者切换分发和引用。确认旧入口已无使用方且内容未变后，才按授权撤回。升级后每个客户端只应发现一个 Web Team 入口。
+
+岗位文件按原路径更新。先查个人和项目范围内的同名角色，遇到冲突先停止。按名称调用的脚本需要使用新 `name`，旧文件名不提供第二个原生别名。保留旧包与旧记录用于撤回，不得并装两份协调器。
 
 Codex 具名协调器仅提供只读咨询。直接办理独立短任务时，用户在具备相应权限的主会话中指定协调器和目标，确认方案后由主会话执行。明确要求团队协作时才委派相关岗位。Antigravity 可选择上表中的协调器作为主角色，其操作受现有工具权限限制。Claude Code 的个人包沿用团队入口。
 
@@ -126,9 +128,9 @@ Codex 具名协调器仅提供只读咨询。直接办理独立短任务时，�
 下例适用于已选 Codex 和两种 Antigravity 入口、已完成上述检查且已建立临时链接的单项。使用本机 Magpie 可执行文件。未选中的客户端不得加入。
 
 ```bash
-magpie library skill take-over squad-engineering
-magpie library skill router squad-engineering direct
-magpie library skill agents squad-engineering codex,antigravity,agy
+magpie library skill take-over squad-web
+magpie library skill router squad-web direct
+magpie library skill agents squad-web codex,antigravity,agy
 ```
 
 - **升级**。先查本地改动，再从同版包更新受管来源，并通过 Magpie 刷新分发。先核实同步影响范围。单独更新 Orca 的受管副本。逐端核对正文及附件。Magpie 在分发副本根部生成的 `.magpie-library` 只作归属核实，交由 Magpie 管理，不复制回源码。其他差异仍需核对。

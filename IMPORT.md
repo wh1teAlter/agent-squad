@@ -6,11 +6,11 @@
 
 ## 1. 从团队定义开始
 
-研发总控为 `Tony`，Godot 游戏制作人为 `Kojima`，桌面研发总控为 `Ada`。只点名一岗时独立答复，不自动组队。短任务由主会话按[共用协作规则](COORDINATION.md)处理。组队时，从 `squads/<队名>/squad.json` 的 `profiles` 中按 `when` 选择场景。用户指定团队时仅加载该团队。范围不明确且会影响文件修改或团队选择时，协调器向用户核实。一般问答不启动团队。
+Web 研发总控为 `Tony`，Godot 游戏制作人为 `Kojima`，桌面研发总控为 `Ada`。只点名一岗时独立答复，不自动组队。短任务由主会话按[共用协作规则](COORDINATION.md)处理。组队时，从 `squads/<队名>/squad.json` 的 `profiles` 中按 `when` 选择场景。用户指定团队时仅加载该团队。范围不明确且会影响文件修改或团队选择时，协调器向用户核实。一般问答不启动团队。
 
 | 用户的请求 | 场景 | 交付范围 |
 |---|---|---|
-| 研发小队评估方案或获准实施 | [engineering](squads/engineering/squad.json) | 方案、实现、测试与独立复核按授权开展 |
+| Web Team 评估方案或获准实施 | [web](squads/web/squad.json) | 方案、实现、测试与独立复核按授权开展 |
 | 游戏小队评估设计或获准制作 | [godot](squads/godot/squad.json) | 六岗按需协作，写入与运行分别受授权约束 |
 | 游戏小队评审 Godot 界面 | [godot-review](squads/godot/squad.json) | 界面修复方案及验证步骤，禁止改工程或运行测试 |
 | 桌面小队评估或实施客户端变更 | [desktop](squads/desktop/squad.json) | 按需选择岗位，实施和运行分别核实授权 |

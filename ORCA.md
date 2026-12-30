@@ -24,10 +24,12 @@ orca skills installed
 
 展示检查结果，并确认以下 4 项（给出合理默认推荐）：
 
-1. **导入小队范围**。用户可选择通用软件研发、Godot 游戏开发、桌面研发中的一支或多支小队。每队 6 岗，三队共 18 岗。通用研发与桌面研发复用 2 项共享技能，Godot 另有 6 项专用技能。已有映射只同步选定的岗位。
-2. **协调器称呼**。通用研发、Godot 和桌面小队的默认称呼依次为 `Tony桑`、`Kojima桑` 和 `Ada`。本机已有自定义名称时保留原名。
+1. **导入小队范围**。用户可选择 Web Team、Godot 游戏开发小队和桌面研发小队中的一支或多支。每队 6 岗，三队共 18 岗。Web Team 与桌面小队复用 2 项共享技能，Godot 另有 6 项专用技能。已有映射只同步选定的岗位。
+2. **协调器称呼**。Web Team、Godot 和桌面小队的默认称呼依次为 `Tony桑`、`Kojima桑` 和 `Ada`。本机已有自定义名称时保留原名。
 3. **各岗位运行设置**。核对本机可用引擎与 Bot 默认的模型和推理强度。升级时沿用原设置。首次配置或用户要求变更时再确认具体选项。若主会话与专职 Bot 默认引擎不同，可用 `preflight` 核对目标对话，不能仅凭岗位名称推断。
 4. **已有同名 Bot 处理方式**：若 `orca bot list` 已存在同名或同职责 Bot，确认是“自动备份原 `SOUL.md` / `memory/engineering-principles.md` 后更新”还是“跳过该 Bot”。
+
+Web Team 沿用原有六个岗位的映射键和 Bot 目录。若旧映射在 `enabledSquads` 中指定了 `engineering`，安装者在副本中将该项改为 `web`，保留其他选择并核对同步差异。按岗位自动选队的映射无需修改。
 
 每个岗位的映射只接受 `dir`、`name`、`techSkill`、`localNote`、`managePrinciples`、`botSkills`。同步前会检查所有已填写的岗位。旧映射若含其他自定义字段，保留原件，在副本中确认用途后再迁移。
 
@@ -43,7 +45,7 @@ orca skills installed
 node scripts/build.mjs "${OUTPUT:?}/orca-roles" --orca-preview
 ```
 
-只预览一队时可追加 `--squad engineering`、`--squad godot` 或 `--squad desktop`。从预览目录读取 `roles/<slug>/role.json`、完整的 `SOUL.md` 和已有的工程原则。只做预检时不运行这一步。
+只预览一队时可追加 `--squad web`、`--squad godot` 或 `--squad desktop`。从预览目录读取 `roles/<slug>/role.json`、完整的 `SOUL.md` 和已有的工程原则。只做预检时不运行这一步。
 
 ### 为既有安装增选桌面小队
 

@@ -1,5 +1,10 @@
 # 更新记录
 
+## [4.0.0] · 2026-12-30
+
+- Engineering Team 更名为 Web Team。团队目录改为 `squads/web/`，场景和构建参数改用 `web`，项目包后缀改为 `Web.zip`。协调器仍为 `Tony`，六个岗位的标识、职责和权限不变。
+- 个人入口从 `squad-engineering` 迁移至 `squad-web`。已有安装按[个人包](PERSONAL.md#单岗与组队)、[项目包](PROJECT.md#4-升级减选撤回和回滚)或 [Orca 映射](ORCA.md#2-确认用户选择的配置)核对旧入口。回退时使用旧版包和对应的安装记录。
+
 ## [3.5.1] · 2026-12-30
 
 - 补齐 Desktop Squad 的 Orca 固定 Bot 适配。Ada 负责协调，客户端架构与运行时、图形、桌面 UI、AI 与自动化、独立质量五个专岗沿用桌面小队定义。

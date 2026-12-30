@@ -30,7 +30,7 @@ function scratch(t) {
 async function fixture(dir) {
   const copy = path.join(dir, 'fixture');
   for (const item of ['scripts/build.mjs', 'scripts/definitions.mjs', 'scripts/check.mjs', 'squad.manifest.json',
-    'COORDINATION.md', 'PERSONAL.md', 'skills', 'squads/engineering', 'rules']) {
+    'COORDINATION.md', 'PERSONAL.md', 'skills', 'squads/web', 'rules']) {
     fs.cpSync(path.join(ROOT, item), path.join(copy, item), { recursive: true });
   }
   const { buildPersonal } = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
@@ -155,7 +155,7 @@ test('simulation: four independent selections use disjoint sources, including a 
   const home = path.join(dir, 'home');
   fs.mkdirSync(home);
   for (const [team, rule] of [[false, false], [true, false], [false, true], [true, true]]) {
-    const files = bundle.files.filter(f => team && f.profiles.includes('engineering') && f.clients.includes('codex'));
+    const files = bundle.files.filter(f => team && f.profiles.includes('web') && f.clients.includes('codex'));
     const rules = bundle.optionalRules.filter(r => rule && r.id === 'chrome-testing');
     const selected = [...files.map(f => f.source), ...rules.map(r => r.materials.fragment.source)];
     assert.equal(new Set(selected).size, selected.length);
@@ -273,7 +273,7 @@ test('simulation: a complete external copy is borrowed, missing proof and damage
 
 // Unrelated ledger entries must survive even when another target uses the same rule ID.
 const retained = [
-  { profile: 'engineering', client: 'codex' },
+  { profile: 'web', client: 'codex' },
   { ruleId: 'chrome-testing', client: 'claude', ownership: 'external', target: 'another-account' },
 ];
 

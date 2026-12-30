@@ -1,6 +1,6 @@
 # Agent Squad
 
-Agent Squad 以同一份团队定义管理岗位职责、协作顺序、专业技能和验收条件。当前源码提供通用软件研发、Godot 游戏开发和桌面应用研发三支团队。项目自行维护架构、开发指南、目录和工具要求。
+Agent Squad 以同一份团队定义管理岗位职责、协作顺序、专业技能和验收条件。当前源码提供 Web Team、Godot 游戏开发小队和桌面研发小队。项目自行维护架构、开发指南、目录和工具要求。
 
 支持 Markdown 的应用可以读取团队文档。原生委派、模型、工具权限和会话由客户端管理。无需额外安装 ACM、Magpie 或 Orca。只有实际参与的其他实例才能给出独立复核结论。
 
@@ -8,7 +8,7 @@ Agent Squad 以同一份团队定义管理岗位职责、协作顺序、专业�
 
 应用可读取源码时，入口为 [IMPORT.md](IMPORT.md)。仅支持附件时，用户可在新会话提供 Portable 包中的 `portable/IMPORT.md`、选定团队文档及其必要附件。单次使用无需安装。
 
-> 任务示例　登录表单中的邮箱修正后，提交按钮仍不可用。研发小队评估原因和验证步骤，另一名成员独立复核。范围限于方案。应用无法委派时，协调器提供可供独立复核的材料。
+> 任务示例　登录表单中的邮箱修正后，提交按钮仍不可用。Web Team 评估原因和验证步骤，另一名成员独立复核。范围限于方案。应用无法委派时，协调器提供可供独立复核的材料。
 
 ## 接入方式
 
@@ -18,9 +18,9 @@ Agent Squad 以同一份团队定义管理岗位职责、协作顺序、专业�
 |---|---|---|
 | 单次使用 | `Portable.zip` | 提供可独立阅读的岗位和流程文档 |
 | 跨项目使用 | `Personal.zip` | 在所选客户端安装个人岗位和团队入口，支持多队共存。见[个人安装](PERSONAL.md) |
-| 单个项目 | `Engineering.zip`、`Godot.zip`、`Godot-Review.zip`、`Desktop.zip`、`Desktop-Review.zip` | 每个项目选择一个场景。见[项目安装](PROJECT.md) |
+| 单个项目 | `Web.zip`、`Godot.zip`、`Godot-Review.zip`、`Desktop.zip`、`Desktop-Review.zip` | 每个项目选择一个场景。见[项目安装](PROJECT.md) |
 | 维护定义 | `Maintenance.zip` | 单独导入维护技能，或直接读取[维护说明](skills/agent-squad-maintenance/SKILL.md) |
-| 持久 Bot | 同版本源码 | 通用研发、Godot 和桌面小队均可按需[接入 Orca 固定 Bot](ORCA.md)。个人包不自动创建 Bot |
+| 持久 Bot | 同版本源码 | Web Team、Godot 和桌面小队均可按需[接入 Orca 固定 Bot](ORCA.md)。个人包不自动创建 Bot |
 
 安装者依据同版包内的 `IMPORT.md` 预览差异和冲突，用户确认范围后才写入。升级时保留原包与安装记录。构建和解包不会更改客户端。
 
@@ -30,7 +30,7 @@ Agent Squad 以同一份团队定义管理岗位职责、协作顺序、专业�
 
 | 协调器 | 职责 | 主会话团队入口 |
 |---|---|---|
-| **Tony** | 软件研发总控 | `squad-engineering` |
+| **Tony** | Web 研发总控 | `squad-web` |
 | **Kojima** | Godot 游戏制作人 | `squad-godot` |
 | **Ada** | 桌面研发总控 | `squad-desktop` |
 
@@ -38,7 +38,7 @@ Agent Squad 以同一份团队定义管理岗位职责、协作顺序、专业�
 
 - **单岗咨询**。用户指定一个岗位时，该岗位独立答复。举例而言，Tony 可以单独评估一项接口变更的风险。
 - **独立短任务**。改动范围明确、风险低且不影响共享接口时，协调器说明方案、影响及验证办法。用户确认后，有相应权限的主会话直接完成修改与自测。相同方案和范围已有明确授权时无需再次确认。
-- **团队协作**。软件研发涉及前后端联动时，产品经理、架构师和实施人员先确定接口、范围及验收条件。游戏制作根据玩法、场景、资产和体验目标选岗。桌面应用按需选择运行时、图形、界面、AI 与自动化岗位，独立质量工程师负责复核。写入范围互不重叠时才可并行修改文件。
+- **团队协作**。Web Team 处理前后端联动需求时，产品经理、架构师和实施人员先确定接口、范围及验收条件。游戏制作根据玩法、场景、资产和体验目标选岗。桌面应用按需选择运行时、图形、界面、AI 与自动化岗位，独立质量工程师负责复核。写入范围互不重叠时才可并行修改文件。
 - **只读评审**。仅评方案时，参与者不创建或修改文件，不运行工程或测试。Godot 界面评审与桌面方案评审项目包始终只读。
 - **验收**。协调器核对实际版本、变更和检查记录。独立复核者不得参与待审设计或实施。缺少执行权限时，可核对同一版本的已有记录，并注明未直接验证的事项。
 
@@ -50,7 +50,7 @@ Agent Squad 以同一份团队定义管理岗位职责、协作顺序、专业�
 
 [维护技能](skills/agent-squad-maintenance/SKILL.md)用于管理团队、岗位、工作流及技能归属。个人扩展和 MCP 连接仍由原管理者负责。遇到重名、来源不明或本地修改时，维护者先保留原件并核对差异。
 
-内置团队包括[通用软件研发](squads/engineering)、[Godot 游戏开发](squads/godot)和[桌面研发](squads/desktop)。新团队只需创建独立目录，构建器会自动发现。详见[贡献指南](CONTRIBUTING.md)。
+内置团队包括[Web Team](squads/web)、[Godot 游戏开发](squads/godot)和[桌面研发](squads/desktop)。新团队只需创建独立目录，构建器会自动发现。详见[贡献指南](CONTRIBUTING.md)。
 
 ```text
 squads/<队名>/
@@ -69,10 +69,10 @@ squads/<队名>/
 
 ```sh
 node scripts/check.mjs
-node scripts/build.mjs "${OUTPUT:?}/my-team" --personal --squad engineering
+node scripts/build.mjs "${OUTPUT:?}/my-team" --personal --squad web
 node scripts/build.mjs "${OUTPUT:?}/portable" --portable
 node scripts/build.mjs "${OUTPUT:?}/personal" --personal
-node scripts/build.mjs "${OUTPUT:?}/engineering" engineering
+node scripts/build.mjs "${OUTPUT:?}/web" web
 node scripts/build.mjs "${OUTPUT:?}/godot" godot
 node scripts/build.mjs "${OUTPUT:?}/godot-review" godot-review
 node scripts/build.mjs "${OUTPUT:?}/desktop" desktop

@@ -15,7 +15,7 @@ function preview(t) {
 test('built-in roles share a readable layout without changing the format for custom teams', () => {
   // Check the labels and their order only. Review the actual decisions against task examples.
   const labels = file => Array.from(read(file).matchAll(/^- \*\*([^*\n]+)\*\*[ \t]+\S/gm), m => m[1]);
-  for (const squad of ['engineering', 'godot', 'desktop']) {
+  for (const squad of ['web', 'godot', 'desktop']) {
     for (const role of loadManifest(squad).roles) {
       const file = role.path + '/SOUL.md';
       assert.deepEqual(labels(file), ['职责', '判断', '边界', '交付'], file);
@@ -109,7 +109,7 @@ test('the same coordination rules reach the root entries and Orca leads', t => {
   const rules = read('COORDINATION.md').trim();
   buildPersonal(path.join(dir, 'personal'));
   buildOrcaPreview(path.join(dir, 'orca'));
-  for (const id of ['engineering', 'godot', 'desktop']) {
+  for (const id of ['web', 'godot', 'desktop']) {
     const { lead } = selectTeam(m, id);
     for (const file of [`personal/payload/agents/skills/squad-${id}/SKILL.md`, `orca/roles/${lead.slug}/SOUL.md`]) {
       assert.equal(fs.readFileSync(path.join(dir, file), 'utf8').split(rules).length, 2, file);

@@ -92,9 +92,11 @@ test('personal profiles share a user layout without a project rule, settings or 
 test('one named coordinator per client and team, using existing installation targets', t => {
   const dir = path.join(scratch(t), 'personal');
   const { files } = buildPersonal(dir);
-  for (const [id, key, name] of [['engineering', 'squad-coordinator', 'Tony'],
+  assert.ok(!files.some(f => f.target.includes('/skills/squad-engineering/')));
+  for (const [id, key, name] of [['web', 'squad-coordinator', 'Tony'],
     ['godot', 'squad-godot-producer', 'Kojima'], ['desktop', 'squad-desktop-lead', 'Ada']]) {
     const entry = fs.readFileSync(path.join(dir, `payload/agents/skills/squad-${id}/SKILL.md`), 'utf8');
+    assert.ok(entry.startsWith(`---\nname: squad-${id}\n`));
     assert.ok(entry.includes(name));
     for (const [client, target, field] of [
       ['codex', `.codex/agents/${key}.toml`, `name = "${name}"`],
@@ -111,22 +113,22 @@ test('shared personal files have one owner list and a more permissive profile ca
   const tmp = scratch(t);
   const copy = path.join(tmp, 'copy');
   for (const item of ['scripts/build.mjs', 'scripts/definitions.mjs', 'PERSONAL.md', 'rules', 'COORDINATION.md',
-    'squad.manifest.json', 'skills', 'squads/engineering']) {
+    'squad.manifest.json', 'skills', 'squads/web']) {
     fs.cpSync(path.join(ROOT, item), path.join(copy, item), { recursive: true });
   }
   const { buildPersonal: compile } = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
-  const teamFile = path.join(copy, 'squads/engineering/squad.json');
+  const teamFile = path.join(copy, 'squads/web/squad.json');
   const m = JSON.parse(fs.readFileSync(teamFile));
   // The collision fixture owns both profiles. Other real scenarios may share these roles.
-  const primary = m.profiles.find(p => p.id === 'engineering');
-  const other = { ...primary, id: 'engineering-extra' };
+  const primary = m.profiles.find(p => p.id === 'web');
+  const other = { ...primary, id: 'web-extra' };
   m.profiles = [primary, other];
   const write = () => fs.writeFileSync(teamFile, JSON.stringify(m));
   write();
   const bundle = compile(path.join(tmp, 'same'));
   const rows = bundle.files.filter(f => f.target === '.claude/agents/squad-frontend-engineer.md');
   assert.equal(rows.length, 1);
-  assert.deepEqual(rows[0].profiles, ['engineering', other.id]);
+  assert.deepEqual(rows[0].profiles, ['web', other.id]);
   other.mode = 'plan';
   write();
   const conflict = path.join(tmp, 'collision');

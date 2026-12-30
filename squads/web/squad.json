@@ -1,8 +1,8 @@
 {
-  "name": "通用软件研发小队",
-  "description": "软件研发小队面向 Web、服务端和客户端工程，由研发总控、产品经理、架构师、前端工程师、后端工程师和测试工程师组成。",
+  "name": "Web Team",
+  "description": "Web Team 负责 Web、服务端和客户端的研发协作。研发总控按需协调产品经理、架构师、前端工程师、后端工程师和测试工程师。",
   "coordinator": "coordinator",
-  "orcaProfile": "engineering",
+  "orcaProfile": "web",
   "sharedSkills": ["squad-orchestration", "knowledge-retrospective"],
   "roles": [
     {
@@ -12,7 +12,7 @@
       "kind": "coordinator",
       "purpose": "协调软件需求、跨模块实施和验收，核对不同交付结果是否满足同一用户目标。",
       "recommendedSkills": ["squad-orchestration", "knowledge-retrospective"],
-      "title": "研发总控",
+      "title": "Web 研发总控",
       "callName": "Tony",
       "nativeName": "squad-coordinator"
     },
@@ -68,10 +68,10 @@
   ],
   "profiles": [
     {
-      "id": "engineering",
+      "id": "web",
       "mode": "delivery",
-      "when": "研发小队工作",
-      "workflow": "workflows/engineering.md"
+      "when": "Web 研发小队（Web Team）协作",
+      "workflow": "workflows/web.md"
     }
   ]
 }

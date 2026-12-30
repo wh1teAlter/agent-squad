@@ -180,7 +180,7 @@ test('project teams share receipt and pause rules without leaking roles or grant
 
 test('project leads keep their IDs and paths, with the right name on each client', t => {
   const tmp = fresh(t);
-  for (const [id, key, name] of [['engineering', 'squad-coordinator', 'Tony'],
+  for (const [id, key, name] of [['web', 'squad-coordinator', 'Tony'],
     ['godot', 'squad-godot-producer', 'Kojima'], ['godot-review', 'squad-godot-producer', 'Kojima'],
     ['desktop', 'squad-desktop-lead', 'Ada'], ['desktop-review', 'squad-desktop-lead', 'Ada']]) {
     const dir = path.join(tmp, id);
@@ -192,16 +192,18 @@ test('project leads keep their IDs and paths, with the right name on each client
   }
 });
 
-test('engineering preserves its six original roles and grants edits only to declared writers', t => {
-  const output = path.join(fresh(t), 'engineering');
-  assert.equal(build(output, 'engineering').profile, 'engineering');
-  const members = loadManifest('engineering').roles;
+test('Web Team preserves its six original roles and grants edits only to declared writers', t => {
+  const output = path.join(fresh(t), 'web');
+  const bundle = build(output, 'web');
+  assert.equal(bundle.profile, 'web');
+  assert.equal(bundle.team, 'Web Team');
+  const members = loadManifest('web').roles;
   assert.ok(members.length >= 6);
   const entry = read(output, 'entry.md');
   const coordinator = read(output, 'claude/squad-coordinator.md');
   for (const slug of ['frontend-engineer', 'backend-engineer']) assert.ok(members.find(r => r.slug === slug)?.mayEdit);
   assert.ok(!members.find(r => r.slug === 'qa-engineer').mayEdit);
-  const workflow = read(root, 'squads/engineering/workflows/engineering.md').trim();
+  const workflow = read(root, 'squads/web/workflows/web.md').trim();
   assert.ok(workflow && coordinator.includes(workflow) && entry.includes(workflow));
   for (const r of members) {
     const name = nativeName(r);
@@ -236,7 +238,7 @@ test('project, portable, Orca preview and offline mappings work with no rule sou
   }
   assert.ok(!fs.existsSync(path.join(copy, 'rules')));
   const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
-  const project = fixture.build(path.join(tmp, 'project'), 'engineering');
+  const project = fixture.build(path.join(tmp, 'project'), 'web');
   assert.ok(!('optionalRules' in project));
   fixture.buildPortable(path.join(tmp, 'portable'));
   assert.deepEqual(fs.readdirSync(path.join(tmp, 'portable')).sort(), ['IMPORT.md', 'skills', 'teams']);
@@ -246,7 +248,7 @@ test('project, portable, Orca preview and offline mappings work with no rule sou
   const pairs = collectPairs(loadManifest(), {
     botsRoot: path.join(tmp, 'bots'), roles: { coordinator: { dir: 'lead' } }, skills: [],
   });
-  const soul = pairs.find(p => p.repoPath === path.join(copy, 'squads/engineering/roles/coordinator/SOUL.md'));
+  const soul = pairs.find(p => p.repoPath === path.join(copy, 'squads/web/roles/coordinator/SOUL.md'));
   assert.equal(soul.expectedBytes.toString(), read(tmp, 'preview/roles/coordinator/SOUL.md'));
 });
 
@@ -281,27 +283,27 @@ test('embedded jobs and workflows cannot keep source-relative paths, even to an 
   const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
   const out = path.join(tmp, 'out');
   for (const [relative, link] of [
-    ['workflows/engineering.md', '[清单](../../godot/skills/godot-qa/SKILL.md)'],
-    ['workflows/engineering.md', '[验收清单 [QA]](../../godot/skills/godot-qa/SKILL.md)'],
-    ['workflows/engineering.md', '> 参考 [清单][review]\n>\n> [review]: ../../godot/skills/godot-qa/SKILL.md'],
-    ['roles/architect/SOUL.md', '[技术\n方案](../../workflows/engineering.md)'],
-    ['roles/architect/SOUL.md', '[本队](../../workflows/engineering.md)'],
-    ['roles/architect/SOUL.md', '[清单][ref]\n[ref]: <../../workflows/engineering.md>'],
+    ['workflows/web.md', '[清单](../../godot/skills/godot-qa/SKILL.md)'],
+    ['workflows/web.md', '[验收清单 [QA]](../../godot/skills/godot-qa/SKILL.md)'],
+    ['workflows/web.md', '> 参考 [清单][review]\n>\n> [review]: ../../godot/skills/godot-qa/SKILL.md'],
+    ['roles/architect/SOUL.md', '[技术\n方案](../../workflows/web.md)'],
+    ['roles/architect/SOUL.md', '[本队](../../workflows/web.md)'],
+    ['roles/architect/SOUL.md', '[清单][ref]\n[ref]: <../../workflows/web.md>'],
     ['roles/coordinator/SOUL.md', '![图](./image.png)'],
   ]) {
-    const file = path.join(copy, 'squads/engineering', relative);
+    const file = path.join(copy, 'squads/web', relative);
     const original = fs.readFileSync(file, 'utf8');
     fs.appendFileSync(file, '\n' + link + '\n');
     for (const render of [fixture.buildPersonal, fixture.buildPortable, fixture.buildOrcaPreview,
-      (dest, id) => fixture.build(dest, 'engineering', id)]) {
-      assert.throws(() => render(out, 'engineering'), e => e.message.includes(relative) && e.message.includes('local link'));
+      (dest, id) => fixture.build(dest, 'web', id)]) {
+      assert.throws(() => render(out, 'web'), e => e.message.includes(relative) && e.message.includes('local link'));
       assert.ok(!fs.existsSync(out));
     }
     fs.writeFileSync(file, original);
   }
   fs.appendFileSync(path.join(copy, 'COORDINATION.md'), '\n[外部说明](https://example.com/intro) [索引](#review)\n');
   fs.appendFileSync(path.join(copy, 'COORDINATION.md'), '> [外部说明][web]\n>\n> [web]:\n> https://example.com/intro\n');
-  fixture.buildPortable(out, 'engineering');
+  fixture.buildPortable(out, 'web');
 });
 
 test('a third team, its editor, an additional attachment and an arbitrary heading require data only', async t => {
@@ -313,7 +315,7 @@ test('a third team, its editor, an additional attachment and an arbitrary headin
     fs.writeFileSync(dest, data);
   };
   for (const f of ['scripts/build.mjs', 'scripts/definitions.mjs', 'COORDINATION.md', 'PROJECT.md',
-    'squad.manifest.json', 'skills', 'squads/engineering', 'squads/godot']) fs.cpSync(path.join(root, f), path.join(copy, f), { recursive: true });
+    'squad.manifest.json', 'skills', 'squads/web', 'squads/godot']) fs.cpSync(path.join(root, f), path.join(copy, f), { recursive: true });
   const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
   const m = {
     name: '文档', coordinator: 'chief', roles: [], skills: [], profiles: [],
@@ -403,34 +405,34 @@ test('a third team, its editor, an additional attachment and an arbitrary headin
 test('a scoped build ignores broken siblings and rejects cross-squad paths and links', async t => {
   const tmp = fresh(t);
   const copy = path.join(tmp, 'fixture');
-  for (const name of ['scripts', 'squad.manifest.json', 'skills', 'squads/engineering', 'squads/godot', 'COORDINATION.md', 'PROJECT.md', 'PERSONAL.md', 'rules']) {
+  for (const name of ['scripts', 'squad.manifest.json', 'skills', 'squads/web', 'squads/godot', 'COORDINATION.md', 'PROJECT.md', 'PERSONAL.md', 'rules']) {
     fs.cpSync(path.join(root, name), path.join(copy, name), { recursive: true });
   }
   const script = path.join(copy, 'scripts/build.mjs');
   const fixture = await import(pathToFileURL(script));
-  const expected = fixture.buildPersonal(path.join(tmp, 'both')).files.filter(f => f.profiles.includes('engineering'));
+  const expected = fixture.buildPersonal(path.join(tmp, 'both')).files.filter(f => f.profiles.includes('web'));
   fs.writeFileSync(path.join(copy, 'squads/godot/squad.json'), '{');
   const output = path.join(tmp, 'only');
-  execFileSync(process.execPath, [script, output, '--personal', '--squad', 'engineering']);
+  execFileSync(process.execPath, [script, output, '--personal', '--squad', 'web']);
   assert.deepEqual(JSON.parse(read(output, 'bundle.json')).files, expected);
-  fixture.buildPortable(path.join(tmp, 'docs'), 'engineering');
-  assert.deepEqual(fs.readdirSync(path.join(tmp, 'docs/teams')), ['engineering.md']);
-  assert.equal(fixture.build(path.join(tmp, 'project'), 'engineering', 'engineering').profile, 'engineering');
+  fixture.buildPortable(path.join(tmp, 'docs'), 'web');
+  assert.deepEqual(fs.readdirSync(path.join(tmp, 'docs/teams')), ['web.md']);
+  assert.equal(fixture.build(path.join(tmp, 'project'), 'web', 'web').profile, 'web');
   const bad = path.join(tmp, 'bad');
   assert.throws(() => fixture.buildPersonal(bad), SyntaxError);
-  assert.throws(() => fixture.buildPersonal(bad, '../engineering'), /Invalid squad/);
-  assert.throws(() => fixture.build(bad, 'godot-review', 'engineering'), /Unknown team profile/);
-  const soul = path.join(copy, 'squads/engineering/roles/coordinator/SOUL.md');
+  assert.throws(() => fixture.buildPersonal(bad, '../web'), /Invalid squad/);
+  assert.throws(() => fixture.build(bad, 'godot-review', 'web'), /Unknown team profile/);
+  const soul = path.join(copy, 'squads/web/roles/coordinator/SOUL.md');
   fs.unlinkSync(soul);
   fs.symlinkSync(path.join(copy, 'squads/godot/roles/godot-producer/SOUL.md'), soul);
-  assert.throws(() => fixture.buildPersonal(bad, 'engineering'), /regular repository file/);
+  assert.throws(() => fixture.buildPersonal(bad, 'web'), /regular repository file/);
   assert.ok(!fs.existsSync(bad));
 });
 
 test('identical local role names never change another roster or hijack Orca mappings', async t => {
   const tmp = fresh(t);
   const copy = path.join(tmp, 'fixture');
-  for (const file of ['scripts', 'squad.manifest.json', 'skills', 'squads/engineering', 'COORDINATION.md', 'PERSONAL.md', 'rules']) {
+  for (const file of ['scripts', 'squad.manifest.json', 'skills', 'squads/web', 'COORDINATION.md', 'PERSONAL.md', 'rules']) {
     fs.cpSync(path.join(root, file), path.join(copy, file), { recursive: true });
   }
   const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
@@ -438,7 +440,7 @@ test('identical local role names never change another roster or hijack Orca mapp
   const { collectPairs: pairs } = await import(pathToFileURL(path.join(copy, 'scripts/sync.mjs')));
   const baseline = fixture.buildPersonal(path.join(tmp, 'before'));
   const dir = path.join(copy, 'squads/docs');
-  fs.cpSync(path.join(copy, 'squads/engineering'), dir, { recursive: true });
+  fs.cpSync(path.join(copy, 'squads/web'), dir, { recursive: true });
   const team = JSON.parse(read(dir, 'squad.json'));
   delete team.orcaProfile;
   // This fixture shares local role names only, never the original team's methods.
@@ -462,15 +464,15 @@ test('identical local role names never change another roster or hijack Orca mapp
   delete copyLead.callName;
   write();
   const both = fixture.buildPersonal(path.join(tmp, 'after'));
-  assert.deepEqual(both.files.filter(f => f.profiles.includes('engineering')), baseline.files);
+  assert.deepEqual(both.files.filter(f => f.profiles.includes('web')), baseline.files);
   assert.ok(both.files.some(f => f.target === '.codex/agents/squad-docs-architect.toml'));
   const targets = pairs(defs.loadManifest(), { roles: { coordinator: { dir: 'sample' } }, skills: [] });
-  assert.ok(targets.length && targets.every(p => p.repoPath.startsWith(path.join(copy, 'squads/engineering/'))));
+  assert.ok(targets.length && targets.every(p => p.repoPath.startsWith(path.join(copy, 'squads/web/'))));
   team.orcaProfile = 'docs';
   write();
   assert.throws(() => fixture.buildPersonal(bad), /duplicate Orca role/);
   delete team.orcaProfile;
-  team.profiles[0].id = 'engineering';
+  team.profiles[0].id = 'web';
   write();
   assert.throws(() => fixture.buildPersonal(bad), /duplicate profile/);
   team.profiles[0].id = 'docs';

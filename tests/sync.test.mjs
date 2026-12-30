@@ -63,8 +63,8 @@ describe('scripts/sync.mjs', () => {
   }
 
   it('derives skills and roles automatically for single-squad mappings', () => {
-    const engMapping = {
-      ...basePaths('eng'),
+    const webMapping = {
+      ...basePaths('web'),
       roles: {
         coordinator: { dir: 'bot', name: 'Tony桑' },
         'product-manager': { dir: 'bot-2', name: '产品经理', techSkill: '' },
@@ -74,14 +74,14 @@ describe('scripts/sync.mjs', () => {
         'qa-engineer': { dir: 'bot-6', name: '测试工程师', techSkill: '' },
       },
     };
-    assert.deepEqual([...resolveActiveSquads(MANIFEST, engMapping)], ['engineering']);
+    assert.deepEqual([...resolveActiveSquads(MANIFEST, webMapping)], ['web']);
     assert.deepEqual(
-      resolveTargetSkills(MANIFEST, engMapping).map((s) => s.name).sort(),
+      resolveTargetSkills(MANIFEST, webMapping).map((s) => s.name).sort(),
       ['knowledge-retrospective', 'squad-orchestration'],
     );
-    const engPairs = collectPairs(MANIFEST, engMapping);
-    assert.deepEqual(skillNamesFromPairs(engPairs), ['knowledge-retrospective', 'squad-orchestration']);
-    assert.deepEqual(roleSlugsFromPairs(engPairs), [
+    const webPairs = collectPairs(MANIFEST, webMapping);
+    assert.deepEqual(skillNamesFromPairs(webPairs), ['knowledge-retrospective', 'squad-orchestration']);
+    assert.deepEqual(roleSlugsFromPairs(webPairs), [
       'architect',
       'backend-engineer',
       'coordinator',
@@ -115,16 +115,16 @@ describe('scripts/sync.mjs', () => {
   });
 
   it('filters BOTH skills and roles when mapping.enabledSquads is specified', () => {
-    // Restrict the full example to engineering only.
-    const engOnly = {
-      ...basePaths('enabled-eng'),
-      enabledSquads: ['engineering'],
+    // Restrict the full example to web only.
+    const webOnly = {
+      ...basePaths('enabled-web'),
+      enabledSquads: ['web'],
       roles: EXAMPLE_MAPPING.roles,
     };
-    assert.deepEqual([...resolveActiveSquads(MANIFEST, engOnly)], ['engineering']);
-    const engPairs = collectPairs(MANIFEST, engOnly);
-    assert.deepEqual(skillNamesFromPairs(engPairs), ['knowledge-retrospective', 'squad-orchestration']);
-    assert.deepEqual(roleSlugsFromPairs(engPairs), [
+    assert.deepEqual([...resolveActiveSquads(MANIFEST, webOnly)], ['web']);
+    const webPairs = collectPairs(MANIFEST, webOnly);
+    assert.deepEqual(skillNamesFromPairs(webPairs), ['knowledge-retrospective', 'squad-orchestration']);
+    assert.deepEqual(roleSlugsFromPairs(webPairs), [
       'architect',
       'backend-engineer',
       'coordinator',
@@ -191,7 +191,7 @@ describe('scripts/sync.mjs', () => {
     );
 
     const roles = { coordinator: { dir: '  bot  ' }, 'godot-producer': { dir: ' ' } };
-    for (const cfg of [{ roles }, { roles, enabledSquads: ['engineering'] }]) {
+    for (const cfg of [{ roles }, { roles, enabledSquads: ['web'] }]) {
       assert.throws(() => collectPairs(MANIFEST, cfg), /Invalid Bot directory/);
     }
     const pairs = collectPairs(MANIFEST, { roles: { coordinator: roles.coordinator }, skills: [] });
@@ -200,11 +200,11 @@ describe('scripts/sync.mjs', () => {
 
   it('refuses malformed paths and overrides instead of defaulting or silently skipping a role', () => {
     for (const bad of [
-      { agentsSkillRoot: 'elsewhere' }, { enabledSquad: ['engineering'] }, { mirrorTarget: ['/skip'] },
+      { agentsSkillRoot: 'elsewhere' }, { enabledSquad: ['web'] }, { mirrorTarget: ['/skip'] },
       { agentsSkillsRoot: [] }, { agentsSkillsRoot: '' }, { botsRoot: {} }, { botsRoot: null },
       { symlinkTargets: [null] }, { mirrorTargets: 'old' }, { symlinkTargets: [' '] },
       { skillTargetOverrides: { 'godot-qaa': 'wrong' } }, { skillTargetOverrides: { 'godot-qa': '' } },
-      { roles: { coordinator: { dir: [] } }, enabledSquads: ['engineering'] },
+      { roles: { coordinator: { dir: [] } }, enabledSquads: ['web'] },
       { roles: { coordinator: { dir: 'one' }, architect: { dir: null } } },
     ]) assert.throws(() => collectPairs(MANIFEST, { skills: ['godot-qa'], ...bad }), /Invalid|Unknown/);
   });
@@ -362,20 +362,20 @@ fs.symlinkSync = (target, dest) => {
   });
 
   it('never expands a role typo, blank mapping or cross-team skill into an Orca install', () => {
-    const eng = { coordinator: { dir: 'lead' } };
+    const web = { coordinator: { dir: 'lead' } };
     const typo = { 'qa-enginer': { dir: 'qa' } };
     for (const mapping of [
-      { roles: typo }, { roles: { ...eng, ...typo } },
+      { roles: typo }, { roles: { ...web, ...typo } },
       { roles: { coordinator: { dir: '   ' } } },
-      { roles: typo, enabledSquads: ['engineering'] },
-      { roles: eng, skills: ['godot-qa'] },
-      { enabledSquads: ['engineering'], skills: ['squad-orchestration', 'godot-qa'] },
+      { roles: typo, enabledSquads: ['web'] },
+      { roles: web, skills: ['godot-qa'] },
+      { enabledSquads: ['web'], skills: ['squad-orchestration', 'godot-qa'] },
     ]) {
       assert.throws(() => collectPairs(MANIFEST, mapping), /Unknown role|Invalid Bot directory|outside selected/);
     }
-    const skills = resolveTargetSkills(MANIFEST, { roles: eng, skills: ['knowledge-retrospective'] });
+    const skills = resolveTargetSkills(MANIFEST, { roles: web, skills: ['knowledge-retrospective'] });
     assert.deepEqual(skills.map(sk => sk.name), ['knowledge-retrospective']);
-    assert.deepEqual(resolveTargetSkills(MANIFEST, { roles: eng, skills: [] }), []);
+    assert.deepEqual(resolveTargetSkills(MANIFEST, { roles: web, skills: [] }), []);
   });
 
   it('requires a selection before sync and still allows a skills-only mapping', () => {
@@ -467,12 +467,12 @@ fs.symlinkSync = (target, dest) => {
   it('a Bot with unchanged headings and lost duties can only propose changes', () => {
     const root = path.join(tmpRoot, 'bot-export');
     const slug = 'coordinator';
-    const source = path.join(root, 'squads/engineering/roles', slug, 'SOUL.md');
+    const source = path.join(root, 'squads/web/roles', slug, 'SOUL.md');
     const bot = path.join(tmpRoot, 'live', 'lead', 'SOUL.md');
     const mapping = { botsRoot: path.join(tmpRoot, 'live'), skills: [], roles: { [slug]: { dir: 'lead' } } };
     for (const f of ['scripts/sync.mjs', 'scripts/definitions.mjs', 'squad.manifest.json',
-      'COORDINATION.md', 'squads/engineering/squad.json', 'squads/engineering/hosts/orca.md',
-      'squads/engineering/workflows/engineering.md', 'squads/engineering/roles/coordinator/SOUL.md']) {
+      'COORDINATION.md', 'squads/web/squad.json', 'squads/web/hosts/orca.md',
+      'squads/web/workflows/web.md', 'squads/web/roles/coordinator/SOUL.md']) {
       fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
       fs.copyFileSync(path.join(ROOT, f), path.join(root, f));
     }
@@ -493,7 +493,7 @@ fs.symlinkSync = (target, dest) => {
   it('keeps maintenance and native-only skills out of all Orca sync sets', () => {
     const name = 'agent-squad-maintenance';
     const m = structuredClone(MANIFEST);
-    m.skills.push({ name: 'new-method', squads: ['engineering'] });
+    m.skills.push({ name: 'new-method', squads: ['web'] });
     assert.ok(m.skills.some(sk => sk.name === name && sk.scope === 'maintenance'));
     const enabledSquads = m.squads.filter(s => s.orcaProfile).map(s => s.id);
     for (const sk of [name, 'new-method']) {
@@ -607,25 +607,25 @@ fs.symlinkSync = (target, dest) => {
     assert.equal(exportClean.status, 0, exportClean.stderr);
     assert.match(exportClean.stdout, /Repo already matches live managed files/);
 
-    // Verify enabledSquads CLI apply only writes engineering bots & skills
-    const engMapPath = path.join(envDir, 'eng-only-mapping.json');
-    const engRoot = path.join(envDir, 'eng-run');
+    // Verify enabledSquads CLI apply only writes web bots & skills
+    const webMapPath = path.join(envDir, 'web-only-mapping.json');
+    const webRoot = path.join(envDir, 'web-run');
     fs.writeFileSync(
-      engMapPath,
+      webMapPath,
       JSON.stringify({
-        botsRoot: path.join(engRoot, 'bots'),
-        agentsSkillsRoot: path.join(engRoot, 'skills'),
-        enabledSquads: ['engineering'],
+        botsRoot: path.join(webRoot, 'bots'),
+        agentsSkillsRoot: path.join(webRoot, 'skills'),
+        enabledSquads: ['web'],
         roles: EXAMPLE_MAPPING.roles,
       }, null, 2),
     );
-    const applyEng = run(['apply', '--mapping', engMapPath]);
-    assert.equal(applyEng.status, 0, applyEng.stderr);
-    assert.deepEqual(fs.readdirSync(path.join(engRoot, 'skills')).sort(), [
+    const applyWeb = run(['apply', '--mapping', webMapPath]);
+    assert.equal(applyWeb.status, 0, applyWeb.stderr);
+    assert.deepEqual(fs.readdirSync(path.join(webRoot, 'skills')).sort(), [
       'knowledge-retrospective',
       'squad-orchestration',
     ]);
-    assert.deepEqual(fs.readdirSync(path.join(engRoot, 'bots')).sort(), [
+    assert.deepEqual(fs.readdirSync(path.join(webRoot, 'bots')).sort(), [
       'bot',
       'bot-2',
       'bot-3',
@@ -633,7 +633,7 @@ fs.symlinkSync = (target, dest) => {
       'bot-5',
       'bot-6',
     ]);
-    assert.equal(run(['diff', '--mapping', engMapPath]).status, 0);
+    assert.equal(run(['diff', '--mapping', webMapPath]).status, 0);
   });
 });
 
@@ -663,7 +663,7 @@ it('scopes a host skill to explicit mapped Bots and respects the selected squad'
   assert.equal(new Set(both.map(p => p.label)).size, both.length);
   assert.deepEqual(new Set(both.filter(p => p.livePath.endsWith('/SKILL.md')).map(p => p.livePath)),
     new Set(['lead', 'producer'].map(dir => path.resolve('bots', dir, 'skills', name, 'SKILL.md'))));
-  const one = files({ ...m, enabledSquads: ['engineering'] });
+  const one = files({ ...m, enabledSquads: ['web'] });
   assert.equal(one.length * 2, both.length);
   assert.ok(one.every(p => p.livePath.includes('/lead/skills/')));
   assert.throws(() => files({ ...m, symlinkTargets: ['shared'] }), /Bot skills cannot/);
