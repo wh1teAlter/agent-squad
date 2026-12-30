@@ -233,7 +233,7 @@ export function orcaSoul(manifest, role) {
     const { profile } = selectTeam(manifest, team.orcaProfile);
     parts.push(coordination(profile), content(`squads/${team.id}/hosts/orca.md`));
   } else {
-    parts.push('用户直接点名时，该岗位独立答复。委派前由协调器核验运行配置，任务结束后由受委派岗位向委派方报告。该岗位不得再次委派或对本人产出作独立审查。提交、推送或发布须另获用户明确授权。收到暂停要求后立即停止并说明进度。');
+    parts.push('用户直接点名时，该岗位独立答复。仅评方案时只查阅获准材料，不写入文件，不运行工程或测试。实施和运行检查分别需要授权。委派前由协调器核验运行配置，受委派岗位向委派方报告，不得转派任务或独立审查本人的成果。提交、推送或发布须另获用户明确授权。收到暂停要求后立即停止并说明进度。');
   }
   return parts.join('\n\n') + '\n';
 }

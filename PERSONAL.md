@@ -72,13 +72,15 @@ description: "macOS 自动化测试启动 Chrome/Chromium 时使用 mock keychai
 |---|---|---|---|
 | 研发总控 | `Tony` | `squad-coordinator` | `squad-engineering` |
 | Godot 游戏制作人 | `Kojima` | `squad-godot-producer` | `squad-godot` |
+| 桌面研发总控 | `Ada` | `squad-desktop-lead` | `squad-desktop` |
 
 升级时按原路径更新同一份受管文件。先查个人和项目范围内的同名角色，遇到冲突先停止。按名称调用的脚本需要使用新 `name`，旧文件名不提供第二个原生别名。保留旧包与旧记录用于撤回，不得并装两份协调器。
 
-Codex 具名协调器仅提供只读咨询。直接办理独立短任务时，用户在具备相应权限的主会话中指定协调器和目标，确认方案后由主会话执行。明确要求团队协作时才委派相关岗位。Antigravity 可选择 `Tony` 或 `Kojima` 作为主角色，其操作受现有工具权限限制。Claude Code 的个人包沿用团队入口。
+Codex 具名协调器仅提供只读咨询。直接办理独立短任务时，用户在具备相应权限的主会话中指定协调器和目标，确认方案后由主会话执行。明确要求团队协作时才委派相关岗位。Antigravity 可选择上表中的协调器作为主角色，其操作受现有工具权限限制。Claude Code 的个人包沿用团队入口。
 
 - 用户单独指定岗位时，Codex 通过主会话调用一个具名代理，例如 `squad-godot-game-designer`。Antigravity 可直接选择相应主角色。
 - 团队请求可以包含独立复核要求。例如，游戏小队拟定修复方案和验证步骤，由另一岗位独立复核。方案评审不修改工程。
+- 桌面小队只有一个个人入口 `squad-desktop`。例如，用户单独请 `squad-desktop-interaction` 分析输入法选词时的重复提交，该岗只读答复。需要固定只读流程时，可选择独立项目包或 Portable 文档中的 `desktop-review`。个人包不另装同名岗位或 `squad-desktop-review`。
 - 升级前核对旧的 `squad-godot-review`。新的个人入口 `squad-godot` 包含六岗以及获准实施的流程。必须先确认是否接受此范围。旧入口只在核实归属与摘要后撤回，不让两套同名岗位互相覆盖。需固定只读场景时保留旧版或在独立项目使用 `godot-review` 项目包。
 
 ### 先核对使用环境

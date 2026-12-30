@@ -154,13 +154,16 @@ test('build refuses an existing output or a directory inside the source tree', t
   assert.throws(() => build(path.join(root, 'scripts')), /outside the source/);
 });
 
-test('the two teams share receipt and pause rules without leaking roles or granting a new sandbox', t => {
+test('project teams share receipt and pause rules without leaking roles or granting a new sandbox', t => {
   const dir = fresh(t);
   const rules = read(root, 'COORDINATION.md').trim();
   assert.match(rules, /协调器不指定技能名或附件路径/);
   assert.match(rules, /缺段.*不签收/);
   assert.match(rules, /未确认停止.*不移交写入权限/);
-  for (const [profile, lead] of [['engineering', 'squad-coordinator'], ['godot-review', 'squad-godot-producer']]) {
+  const m = loadManifest();
+  for (const { id: profile } of m.profiles) {
+    const { lead: role, specialists } = selectTeam(m, profile);
+    const lead = nativeName(role);
     const output = path.join(dir, profile);
     build(output, profile);
     const entry = read(output, 'entry.md');
@@ -168,7 +171,9 @@ test('the two teams share receipt and pause rules without leaking roles or grant
     for (const host of ['claude', 'antigravity']) {
       assert.equal(read(output, `${host}/${lead}.md`).split(rules).length, 2);
     }
-    assert.doesNotMatch(entry, profile === 'engineering' ? /squad-godot/ : /squad-frontend/);
+    const names = new Set(entry.match(/\bsquad-[a-z0-9-]+\b/g));
+    assert.deepEqual(m.roles.map(nativeName).filter(name => names.has(name)).sort(),
+      specialists.map(nativeName).sort(), profile);
     for (const marker of ['begin', 'end']) assert.equal(entry.split(`<!-- agent-squad ${profile} ${marker} -->`).length, 2);
   }
 });
@@ -176,7 +181,8 @@ test('the two teams share receipt and pause rules without leaking roles or grant
 test('project leads keep their IDs and paths, with the right name on each client', t => {
   const tmp = fresh(t);
   for (const [id, key, name] of [['engineering', 'squad-coordinator', 'Tony'],
-    ['godot', 'squad-godot-producer', 'Kojima'], ['godot-review', 'squad-godot-producer', 'Kojima']]) {
+    ['godot', 'squad-godot-producer', 'Kojima'], ['godot-review', 'squad-godot-producer', 'Kojima'],
+    ['desktop', 'squad-desktop-lead', 'Ada'], ['desktop-review', 'squad-desktop-lead', 'Ada']]) {
     const dir = path.join(tmp, id);
     assert.equal(build(dir, id).coordinator, key);
     assert.ok(read(dir, 'entry.md').includes(name));

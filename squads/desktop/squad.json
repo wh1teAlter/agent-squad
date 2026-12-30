@@ -1,0 +1,69 @@
+{
+  "name": "桌面研发小队",
+  "description": "Desktop Squad 面向桌面应用和专业编辑器。团队依据目标项目的架构与开发指南，按需处理运行时、图形、交互、产品内 AI 与自动化，并独立核验交付结果。",
+  "coordinator": "lead",
+  "sharedSkills": ["squad-orchestration", "knowledge-retrospective"],
+  "roles": [
+    {
+      "slug": "lead",
+      "defaultName": "桌面研发总控",
+      "callName": "Ada",
+      "kind": "coordinator",
+      "purpose": "协调桌面应用的跨模块变更和平台验收，明确集成顺序与交付范围。",
+      "recommendedSkills": ["squad-orchestration", "knowledge-retrospective"]
+    },
+    {
+      "slug": "runtime",
+      "defaultName": "客户端架构与运行时工程师",
+      "kind": "specialist",
+      "purpose": "分析客户端生命周期、并发通信、存储恢复、平台适配与安装升级问题。",
+      "mayEdit": true,
+      "implementation": true
+    },
+    {
+      "slug": "graphics",
+      "defaultName": "图形工程师",
+      "kind": "specialist",
+      "purpose": "定位渲染与图形性能问题，评估几何、场景、资产转换及设备资源回收。",
+      "mayEdit": true,
+      "implementation": true
+    },
+    {
+      "slug": "interaction",
+      "defaultName": "桌面 UI 工程师",
+      "kind": "specialist",
+      "purpose": "定位桌面布局、输入法、焦点、快捷键、多窗口交互及可访问性问题。",
+      "mayEdit": true,
+      "implementation": true
+    },
+    {
+      "slug": "automation",
+      "defaultName": "AI 与自动化工程师",
+      "kind": "specialist",
+      "purpose": "核对产品内智能体、模型服务、命令行、工作流和脚本的调用行为。",
+      "mayEdit": true,
+      "implementation": true
+    },
+    {
+      "slug": "verification",
+      "defaultName": "独立质量工程师",
+      "kind": "specialist",
+      "purpose": "独立复核桌面应用方案和实现，核验跨平台行为、性能、兼容与恢复证据。"
+    }
+  ],
+  "profiles": [
+    {
+      "id": "desktop",
+      "mode": "delivery",
+      "when": "桌面研发小队（Desktop Squad）评估或实施桌面应用变更",
+      "workflow": "workflows/desktop.md"
+    },
+    {
+      "id": "desktop-review",
+      "mode": "plan",
+      "personal": false,
+      "when": "桌面研发小队（Desktop Squad）只评审方案和验证方法",
+      "workflow": "workflows/desktop-review.md"
+    }
+  ]
+}

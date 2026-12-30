@@ -1,5 +1,12 @@
 # 更新记录
 
+## [3.5.0] · 2026-12-30
+
+- 新增 Desktop Squad。桌面研发总控 `Ada` 按需协调客户端架构与运行时、图形、桌面 UI、AI 与自动化和独立质量岗位。团队遵循目标项目的技术选型和开发指南。
+- 个人包新增 `squad-desktop`，可与 `squad-engineering`、`squad-godot` 共存。桌面项目可选择 `desktop` 交付场景或 `desktop-review` 只读评审场景。已有安装按[个人安装说明](PERSONAL.md#单岗与组队)核对重名并增选团队。
+- 三队的 18 份岗位说明统一写明职责、判断、边界和交付依据。交付阶段的实施与验收补充单独维护。详见[岗位文案规范](skills/agent-squad-maintenance/references/definitions.md#岗位文案规范)。
+- 已有岗位标识、工具权限与 Orca 映射保持不变。桌面小队不新增专用技能、MCP 服务或 Orca 固定 Bot。
+
 ## [3.4.0] · 2026-12-30
 
 - **调用名迁移**。Codex 个人包和 Antigravity 中的研发总控改用 `Tony`，游戏制作人改用 `Kojima`。依赖旧 `name` 的调用须更新。岗位文件路径、Claude Code 项目标识、团队入口及 Orca 自定义映射保持不变。详见[个人安装](PERSONAL.md#单岗与组队)与[项目安装](PROJECT.md)。

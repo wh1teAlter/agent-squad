@@ -92,7 +92,8 @@ test('personal profiles share a user layout without a project rule, settings or 
 test('one named coordinator per client and team, using existing installation targets', t => {
   const dir = path.join(scratch(t), 'personal');
   const { files } = buildPersonal(dir);
-  for (const [id, key, name] of [['engineering', 'squad-coordinator', 'Tony'], ['godot', 'squad-godot-producer', 'Kojima']]) {
+  for (const [id, key, name] of [['engineering', 'squad-coordinator', 'Tony'],
+    ['godot', 'squad-godot-producer', 'Kojima'], ['desktop', 'squad-desktop-lead', 'Ada']]) {
     const entry = fs.readFileSync(path.join(dir, `payload/agents/skills/squad-${id}/SKILL.md`), 'utf8');
     assert.ok(entry.includes(name));
     for (const [client, target, field] of [

@@ -96,15 +96,17 @@ function renderProfile(manifest, id, personal = false) {
 
   const roster = specialists.map(r => `${r.title ?? r.defaultName} ${nativeName(r)}`).join('、');
   const limit = delivery
-    ? '各岗位只评方案时不改文件、不运行工程或测试。实施和运行检查分别需要明确授权。缺少执行权限时，报告应注明引用的版本、结果来源及未直接验证的部分。禁止提交、发布或外发。'
+    ? '各岗位只评方案时不改文件、不运行工程或测试。实施和运行检查分别需要明确授权。缺少执行权限时，报告注明引用的版本、结果来源和未直接验证的部分。禁止提交、发布或外发。'
     : `本次仅评方案。参与者可使用已授权的只读工具查阅${personal ? '本项目、岗位资料和所选技能的附件' : '本项目文件、岗位资料及所选技能的正文和附件'}，包括只读取本地文件的命令。禁止写入、运行工程或测试、安装依赖、联网或调用外部服务。用户的额外限制同样有效，缺少依据的事项标为未核实。`;
   const title = roleTitle(lead);
   const direct = lead.callName ? `或点名「${lead.callName}」` : '';
-  const entry = `仅当用户明确要求「${profile.when}」${direct}，且当前为独立根会话时，才由 ${title}协调。受委派的实例向委派方报告，不另行组队。
-${roster ? `原生岗位为${roster}。` : '当前仅有负责人，不发起委派。'}
+  const entry = `仅当用户明确要求「${profile.when}」${direct}，且当前为独立根会话时，才由 ${title} 协调。受委派的实例向委派方报告，不另行组队。
+${roster ? `本场景的可选岗位为${roster}。` : '当前仅有负责人，不发起委派。'}
 协调器仅在确需委派时调用当前客户端的原生委派工具。岗位未加载时，协调器暂停该项委派，不得让通用代理代替指定岗位。
 ${limit}
+
 ${job(lead, profile.mode)}
+
 ${coordination(profile)}`;
   add('entry.md', 'AGENTS.md', shared,
     `\n<!-- agent-squad ${profile.id} begin -->\n以下规则仅适用于用户在独立根会话中指定本队${direct}的请求。其他任务和受委派岗位不适用本段。\n${entry}\n<!-- agent-squad ${profile.id} end -->\n`);
@@ -119,8 +121,10 @@ ${coordination(profile)}`;
     const roleLimit = main
       ? '该岗位仅提供只读咨询。只评方案时不改文件、不运行工程或测试。不得提交、发布或外发。实施由获得相应授权的主会话处理。'
       : limit + scope;
-    const solo = `当前岗位为 ${roleTitle(role)}。${roleLimit}
+    const solo = `当前岗位为「${roleTitle(role)}」。${roleLimit}
+
 ${job(role, profile.mode)}
+
 ${reply}该岗位不转派任务，不对本人产出作独立审查。收到暂停要求后立即停止。`;
     const body = main ? entry : solo;
     const description = delivery ? role.purpose : `${role.title ?? role.defaultName}负责${team.name}的方案${main ? '协调' : '评审'}。`;
@@ -183,7 +187,7 @@ export function buildPortable(destination, squadId) {
     index.push(`- [${team.name}](${file}) · ${roleTitle(lead)} · ${profile.when}（${plan ? '只评方案' : '可授权实施'}）`);
     const sections = [
       `# ${team.name} · ${profile.id} · ${manifest.version}`,
-      `本场景由 ${roleTitle(lead)}负责，适用于「${profile.when}」。${plan ? '只做方案。禁止写入、运行工程或测试、联网和安装。' :
+      `本场景由 ${roleTitle(lead)} 负责，适用于「${profile.when}」。${plan ? '只做方案。禁止写入、运行工程或测试、联网和安装。' :
         '实施和测试分别需要授权。仅在指定范围工作，禁止提交、推送、发布和外发。'}`,
       '根会话负责协调。受委派的实例仅执行指定岗位的任务并向委派方报告。岗位说明不授予工具权限，操作受宿主与项目规则限制。',
       '委派前，协调器核实宿主是否支持指定岗位。无法委派时，协调器说明限制并提供交接材料。独立复核须有其他实例的实际结论，单会话自检不能代替独立复核。',
@@ -199,8 +203,8 @@ export function buildPortable(destination, squadId) {
     }
     if (methods.length) sections.push('## 可用方法\n\n参与者按需查阅技能正文和必要附件。资料缺失时标明未核对项。\n\n' + methods.join('\n'));
     for (const role of [lead, ...specialists]) {
-      const access = role === lead ? '总控' : !plan && role.mayEdit ? '仅改明确授权的文件' : '只读';
-      sections.push(`# 岗位 · ${roleTitle(role)}（${access}）\n\n${job(role, profile.mode)}`);
+      const access = role === lead && !plan ? '主会话协调' : !plan && role.mayEdit ? '仅改明确授权的文件' : '只读';
+      sections.push(`## ${roleTitle(role)} · ${access}\n\n${job(role, profile.mode)}`);
     }
     sources.set(file, sections.join('\n\n') + '\n');
   }

@@ -10,7 +10,7 @@
       "defaultName": "Tony桑",
       "aliases": ["Squad Lead", "主控协调员"],
       "kind": "coordinator",
-      "purpose": "协调软件研发小队，处理需求、实施与验收。",
+      "purpose": "协调软件需求、跨模块实施和验收，核对不同交付结果是否满足同一用户目标。",
       "recommendedSkills": ["squad-orchestration", "knowledge-retrospective"],
       "title": "研发总控",
       "callName": "Tony",
@@ -21,7 +21,7 @@
       "defaultName": "产品经理",
       "aliases": ["Product Manager", "PM"],
       "kind": "specialist",
-      "purpose": "负责需求范围、用户权益、业务规则、权限边界、产品需求文档与验收条件。",
+      "purpose": "澄清软件需求、用户权益和例外规则，给出可验证的验收条件。",
       "recommendedSkills": [],
       "nativeName": "squad-product-manager"
     },
@@ -30,7 +30,7 @@
       "defaultName": "架构师",
       "aliases": ["Architect", "Tech Lead"],
       "kind": "specialist",
-      "purpose": "负责源码调研、领域建模、技术方案、模块边界、接口与数据契约、迁移风险及独立审查。",
+      "purpose": "评估模块边界、接口契约和迁移风险，或独立审查软件变更。",
       "recommendedSkills": [],
       "nativeName": "squad-architect"
     },
@@ -39,7 +39,8 @@
       "defaultName": "前端工程师",
       "aliases": ["Frontend Engineer", "FE"],
       "kind": "specialist",
-      "purpose": "负责界面、组件、状态归属、交互、接口调用与前端测试。",
+      "purpose": "分析界面交互、状态归属和接口调用，处理前端实现及回归问题。",
+      "implementation": true,
       "recommendedSkills": [],
       "mayEdit": true,
       "nativeName": "squad-frontend-engineer"
@@ -49,7 +50,8 @@
       "defaultName": "后端工程师",
       "aliases": ["Backend Engineer", "BE"],
       "kind": "specialist",
-      "purpose": "负责服务端接口、数据模型、迁移验证、权限隔离、事务、并发、幂等与服务端测试。",
+      "purpose": "分析服务端授权、事务、并发与迁移，处理接口实现及数据一致性问题。",
+      "implementation": true,
       "recommendedSkills": [],
       "mayEdit": true,
       "nativeName": "squad-backend-engineer"
@@ -59,7 +61,7 @@
       "defaultName": "测试工程师",
       "aliases": ["QA Engineer", "QA"],
       "kind": "specialist",
-      "purpose": "负责测试策略、独立行为验收，以及边界条件、权限、状态、幂等性和兼容性的回归测试。",
+      "purpose": "独立验证软件业务流程、权限隔离和异常恢复，确认变更是否引入回归。",
       "recommendedSkills": [],
       "nativeName": "squad-qa-engineer"
     }

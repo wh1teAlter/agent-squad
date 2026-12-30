@@ -6,13 +6,15 @@
 
 ## 1. 从团队定义开始
 
-研发总控为 `Tony`，Godot 游戏制作人为 `Kojima`。只点名一岗时独立答复，不自动组队。短任务由主会话按[共用协作规则](COORDINATION.md)处理。组队时，从 `squads/<队名>/squad.json` 的 `profiles` 中按 `when` 选择场景。用户指定团队时仅加载该团队。范围不明确且会影响文件修改或团队选择时，协调器向用户核实。一般问答不启动团队。
+研发总控为 `Tony`，Godot 游戏制作人为 `Kojima`，桌面研发总控为 `Ada`。只点名一岗时独立答复，不自动组队。短任务由主会话按[共用协作规则](COORDINATION.md)处理。组队时，从 `squads/<队名>/squad.json` 的 `profiles` 中按 `when` 选择场景。用户指定团队时仅加载该团队。范围不明确且会影响文件修改或团队选择时，协调器向用户核实。一般问答不启动团队。
 
 | 用户的请求 | 场景 | 交付范围 |
 |---|---|---|
 | 研发小队评估方案或获准实施 | [engineering](squads/engineering/squad.json) | 方案、实现、测试与独立复核按授权开展 |
 | 游戏小队评估设计或获准制作 | [godot](squads/godot/squad.json) | 六岗按需协作，写入与运行分别受授权约束 |
 | 游戏小队评审 Godot 界面 | [godot-review](squads/godot/squad.json) | 界面修复方案及验证步骤，禁止改工程或运行测试 |
+| 桌面小队评估或实施客户端变更 | [desktop](squads/desktop/squad.json) | 按需选择岗位，实施和运行分别核实授权 |
+| 桌面小队只评审客户端方案 | [desktop-review](squads/desktop/squad.json) | 仅查阅获准的本地资料，给出方案、风险及验证方法 |
 
 表格是内置示例。其他团队也按清单声明加载。只读所选团队和当前任务需要的专业资料。
 
@@ -43,7 +45,7 @@
 | 应用支持文件引用或自定义指令 | 把选定团队的 Portable 文档作为按需参考。按应用支持的范围引用，避免把每支队伍全文加入所有会话 |
 | Codex、Claude Code 或 Antigravity 跨项目共用 | 使用个人包并遵循[个人安装与撤回](PERSONAL.md) |
 | 在这三个客户端中仅对当前项目生效 | 使用对应的项目包并遵循[项目接入](PROJECT.md) |
-| 用户明确选择长期 Orca Bot | 仅此路径进入 [Orca 导入与升级](ORCA.md) |
+| 用户明确选择长期 Orca Bot | 仅声明 `orcaProfile` 的团队可按 [Orca 导入与升级](ORCA.md)接入 |
 
 未知应用没有已验证的原生配置路径时，沿用文档接入。需要进一步适配时，先核实客户端版本、官方说明、现有配置和实际工具。不能推断应用支持 `AGENTS.md`、Agent Skills、原生委派或按岗隔离。不得套用其他客户端的配置路径。
 
