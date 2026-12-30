@@ -2,11 +2,13 @@
   "name": "桌面研发小队",
   "description": "Desktop Squad 面向桌面应用和专业编辑器。团队依据目标项目的架构与开发指南，按需处理运行时、图形、交互、产品内 AI 与自动化，并独立核验交付结果。",
   "coordinator": "lead",
+  "orcaProfile": "desktop",
   "sharedSkills": ["squad-orchestration", "knowledge-retrospective"],
   "roles": [
     {
       "slug": "lead",
-      "defaultName": "桌面研发总控",
+      "defaultName": "Ada",
+      "title": "桌面研发总控",
       "callName": "Ada",
       "kind": "coordinator",
       "purpose": "协调桌面应用的跨模块变更和平台验收，明确集成顺序与交付范围。",

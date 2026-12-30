@@ -59,6 +59,30 @@
     "godot-qa-engineer": {
       "dir": "bot-12",
       "name": "游戏测试工程师"
+    },
+    "lead": {
+      "dir": "desktop-lead",
+      "name": "Ada"
+    },
+    "runtime": {
+      "dir": "desktop-runtime",
+      "name": "客户端架构与运行时工程师"
+    },
+    "graphics": {
+      "dir": "desktop-graphics",
+      "name": "图形工程师"
+    },
+    "interaction": {
+      "dir": "desktop-interaction",
+      "name": "桌面 UI 工程师"
+    },
+    "automation": {
+      "dir": "desktop-automation",
+      "name": "AI 与自动化工程师"
+    },
+    "verification": {
+      "dir": "desktop-verification",
+      "name": "独立质量工程师"
     }
   }
 }

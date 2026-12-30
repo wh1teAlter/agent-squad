@@ -115,7 +115,7 @@ describe('scripts/sync.mjs', () => {
   });
 
   it('filters BOTH skills and roles when mapping.enabledSquads is specified', () => {
-    // Copy all 12 roles from local.mapping.example.json and restrict to engineering only
+    // Restrict the full example to engineering only.
     const engOnly = {
       ...basePaths('enabled-eng'),
       enabledSquads: ['engineering'],
@@ -133,7 +133,7 @@ describe('scripts/sync.mjs', () => {
       'qa-engineer',
     ]);
 
-    // Restrict all 12 roles to godot only
+    // Restrict the same mapping to Godot only.
     const godotOnly = {
       ...basePaths('enabled-godot'),
       enabledSquads: ['godot'],
@@ -150,6 +150,29 @@ describe('scripts/sync.mjs', () => {
       'godot-qa-engineer',
       'godot-ui-techart-engineer',
     ]);
+  });
+
+  it('adds the six desktop Bots without changing the existing two-team mapping or global skill targets', () => {
+    const paths = basePaths('desktop');
+    const roles = EXAMPLE_MAPPING.roles;
+    const desktop = ['automation', 'graphics', 'interaction', 'lead', 'runtime', 'verification'];
+    const legacy = Object.fromEntries(Object.entries(roles).filter(([slug]) => !desktop.includes(slug)));
+    const original = collectPairs(MANIFEST, { ...paths, roles: legacy });
+    assert.equal(roleSlugsFromPairs(original).length, 12);
+    assert.ok(roleSlugsFromPairs(original).every(slug => !desktop.includes(slug)));
+    const all = collectPairs(MANIFEST, { ...paths, roles });
+    assert.deepEqual(roleSlugsFromPairs(all), [...roleSlugsFromPairs(original), ...desktop].sort());
+    assert.deepEqual(skillNamesFromPairs(all), skillNamesFromPairs(original));
+    const only = collectPairs(MANIFEST, {
+      ...paths, enabledSquads: ['desktop'], symlinkTargets: [],
+      roles: { ...roles, lead: { ...roles.lead, botSkills: ['squad-orchestration'] } },
+    });
+    assert.deepEqual(roleSlugsFromPairs(only), desktop);
+    assert.deepEqual(skillNamesFromPairs(only), ['knowledge-retrospective', 'squad-orchestration']);
+    const protocol = only.filter(p => p.label.startsWith('skill:squad-orchestration/'));
+    assert.ok(protocol.length > 0 && protocol.every(p =>
+      p.livePath.startsWith(path.join(paths.botsRoot, roles.lead.dir, 'skills', 'squad-orchestration') + path.sep)));
+    assert.match(soulFor('lead'), /^# Ada\n/);
   });
 
   it('rejects invalid selections and checks each supplied role before filtering', () => {
@@ -383,7 +406,7 @@ fs.symlinkSync = (target, dest) => {
     );
     const pairs = collectPairs(MANIFEST, mapping);
     assert.deepEqual(skillNamesFromPairs(pairs), ['squad-orchestration']);
-    assert.equal(roleSlugsFromPairs(pairs).length, 12);
+    assert.deepEqual(roleSlugsFromPairs(pairs), Object.keys(EXAMPLE_MAPPING.roles).sort());
 
     assert.throws(
       () => resolveTargetSkills(MANIFEST, { skills: ['non-existent-skill'] }),

@@ -55,7 +55,9 @@ test('Desktop has one personal entry, two project modes and four authorized impl
   assert.equal(full.profile.mode, 'delivery');
   assert.equal(review.profile.mode, 'plan');
   assert.equal(review.profile.personal, false);
-  assert.equal(full.team.orcaProfile, undefined);
+  assert.equal(full.team.orcaProfile, 'desktop');
+  assert.equal(full.lead.defaultName, 'Ada');
+  assert.equal(full.lead.callName, 'Ada');
   const writers = ['automation', 'graphics', 'interaction', 'runtime'].map(s => 'squad-desktop-' + s);
   for (const { profile, lead, specialists } of [full, review]) {
     assert.equal(nativeName(lead), 'squad-desktop-lead');
@@ -107,7 +109,7 @@ test('the same coordination rules reach the root entries and Orca leads', t => {
   const rules = read('COORDINATION.md').trim();
   buildPersonal(path.join(dir, 'personal'));
   buildOrcaPreview(path.join(dir, 'orca'));
-  for (const id of ['engineering', 'godot']) {
+  for (const id of ['engineering', 'godot', 'desktop']) {
     const { lead } = selectTeam(m, id);
     for (const file of [`personal/payload/agents/skills/squad-${id}/SKILL.md`, `orca/roles/${lead.slug}/SOUL.md`]) {
       assert.equal(fs.readFileSync(path.join(dir, file), 'utf8').split(rules).length, 2, file);

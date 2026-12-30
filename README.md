@@ -20,7 +20,7 @@ Agent Squad 以同一份团队定义管理岗位职责、协作顺序、专业�
 | 跨项目使用 | `Personal.zip` | 在所选客户端安装个人岗位和团队入口，支持多队共存。见[个人安装](PERSONAL.md) |
 | 单个项目 | `Engineering.zip`、`Godot.zip`、`Godot-Review.zip`、`Desktop.zip`、`Desktop-Review.zip` | 每个项目选择一个场景。见[项目安装](PROJECT.md) |
 | 维护定义 | `Maintenance.zip` | 单独导入维护技能，或直接读取[维护说明](skills/agent-squad-maintenance/SKILL.md) |
-| 持久 Bot | 同版本源码 | 通用研发与 Godot 两队提供 [Orca 适配](ORCA.md)，桌面小队未接入固定 Bot |
+| 持久 Bot | 同版本源码 | 通用研发、Godot 和桌面小队均可按需[接入 Orca 固定 Bot](ORCA.md)。个人包不自动创建 Bot |
 
 安装者依据同版包内的 `IMPORT.md` 预览差异和冲突，用户确认范围后才写入。升级时保留原包与安装记录。构建和解包不会更改客户端。
 

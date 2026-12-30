@@ -24,8 +24,8 @@ orca skills installed
 
 展示检查结果，并确认以下 4 项（给出合理默认推荐）：
 
-1. **导入小队范围**。确认仅导入 **通用软件研发小队（6 Bot + 2 共享 Skill）**、仅导入 **Godot 游戏开发小队（6 Bot + 8 Skill）**，还是 **全部双小队（12 Bot + 8 Skill）**。游戏队沿用原岗位与映射，所用引擎版本按目标工程核实。
-2. **各小队 Coordinator 称呼**：研发小队默认 `Tony桑`，Godot 小队默认 `Kojima桑`。均可按用户偏好替换为自定义名称（如 `Squad Lead`、`游戏制作人`）。
+1. **导入小队范围**。用户可选择通用软件研发、Godot 游戏开发、桌面研发中的一支或多支小队。每队 6 岗，三队共 18 岗。通用研发与桌面研发复用 2 项共享技能，Godot 另有 6 项专用技能。已有映射只同步选定的岗位。
+2. **协调器称呼**。通用研发、Godot 和桌面小队的默认称呼依次为 `Tony桑`、`Kojima桑` 和 `Ada`。本机已有自定义名称时保留原名。
 3. **各岗位运行设置**。核对本机可用引擎与 Bot 默认的模型和推理强度。升级时沿用原设置。首次配置或用户要求变更时再确认具体选项。若主会话与专职 Bot 默认引擎不同，可用 `preflight` 核对目标对话，不能仅凭岗位名称推断。
 4. **已有同名 Bot 处理方式**：若 `orca bot list` 已存在同名或同职责 Bot，确认是“自动备份原 `SOUL.md` / `memory/engineering-principles.md` 后更新”还是“跳过该 Bot”。
 
@@ -43,7 +43,13 @@ orca skills installed
 node scripts/build.mjs "${OUTPUT:?}/orca-roles" --orca-preview
 ```
 
-只预览一队时可追加 `--squad engineering` 或 `--squad godot`。从预览目录读取 `roles/<slug>/role.json`、完整的 `SOUL.md` 和已有的工程原则。只做预检时不运行这一步。
+只预览一队时可追加 `--squad engineering`、`--squad godot` 或 `--squad desktop`。从预览目录读取 `roles/<slug>/role.json`、完整的 `SOUL.md` 和已有的工程原则。只做预检时不运行这一步。
+
+### 为既有安装增选桌面小队
+
+桌面固定 Bot 复用 `desktop` 场景，协调器为 Ada，另有运行时、图形、桌面 UI、AI 与自动化、独立质量五个专岗。仅咨询或评审时全员只读。独立质量工程师始终只读。固定 Bot 的职责不改变宿主权限，`desktop-review` 仍是独立的只读项目与文档入口。
+
+安装者按 `squads/desktop/squad.json` 的 `slug` 选择示例映射中的六项，保留原队设置。用户接受创建卡片后，安装者核对实际名称、Bot 身份和目录，再填入本机映射。`desktop-lead` 等示例目录不能直接用于同步。若已有 `enabledSquads`，须在保留原选择的基础上加入 `desktop`。使用按岗安装时，协调器 `lead` 可接收 `squad-orchestration`，保留其他使用者和已有的共享技能来源。桌面小队不依赖新的专用技能或 MCP。
 
 确认以下内容后再开始安装。
 - 按本机映射列出各技能的接收岗位、共享目标及已有链接。使用 Magpie 分发个人团队时，先把仍依赖共享路径的 Bot 切换为按岗安装，再按[个人安装手册](PERSONAL.md#可选用-magpie-分发团队技能)迁移客户端。
