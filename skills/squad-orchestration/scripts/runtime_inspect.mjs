@@ -19,6 +19,7 @@ export const DEFAULT_CONTEXT_COMPACT_THRESHOLD = 500_000;
 const UNRESOLVED = new Set(['', 'default', 'inherit', 'auto', 'unknown', 'null', 'none']);
 const ANTIGRAVITY_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 const SUPPORTED_AGENTS = new Set(['codex', 'antigravity', 'claude']);
+const WORKER_EXCEPTIONS = ['new-child', 'remote', 'parallel', 'no-eligible-role', 'user'];
 const SAFE_PROFILE_ID_RE = /^[A-Za-z0-9._-]+$/;
 const CODEX_META_KINDS = new Set(['session_meta', 'turn_context']);
 const CODEX_EVENT_KINDS = new Set(['task_started', 'task_complete', 'turn_aborted']);
@@ -1076,6 +1077,16 @@ export function preflightDispatch(params, options = {}) {
   const hasBot = typeof params.targetBot === 'string' && params.targetBot.length > 0;
   const hasWorker = params.targetWorker === true;
   requireCond(hasBot !== hasWorker, 'Specify exactly one of --target-bot or --target-worker');
+  if (hasWorker) {
+    requireCond(WORKER_EXCEPTIONS.includes(params.exception),
+      `Worker requires --exception ${WORKER_EXCEPTIONS.join('|')}`);
+    requireCond(typeof params.reason === 'string' && /[\p{L}\p{N}]/u.test(params.reason)
+      && !/[\r\n\u2028\u2029]/u.test(params.reason) && !UNRESOLVED.has(params.reason.trim().toLowerCase()),
+      'Worker requires a one-line --reason');
+  } else {
+    requireCond(params.exception === undefined && params.reason === undefined,
+      '--exception and --reason require --target-worker');
+  }
 
   if (params.session !== undefined && params.session !== null) {
     requireCond(hasBot, '--session can only be used with --target-bot');
@@ -1097,6 +1108,7 @@ export function preflightDispatch(params, options = {}) {
     return {
       status: 'READY',
       action: 'WORKER_START',
+      target: { kind: 'worker', exception: params.exception, reason: params.reason.trim() },
       expected,
       activeProvider: activeCtx.provider,
       callerContext,
@@ -1284,7 +1296,7 @@ function usage() {
     '  runtime_inspect.mjs inspect [--session <session_id>]',
     '  runtime_inspect.mjs check --agent <agent> --provider <provider> --model <model> --effort <effort> [--session <session_id>]',
     '  runtime_inspect.mjs preflight --target-bot <name> [--session <session_id>] [--agent <agent>] [--provider <provider>] [--model <model>] [--effort <effort>] [--max-idle <sec>]',
-    '  runtime_inspect.mjs preflight --target-worker [--agent <agent>] [--provider <provider>] [--model <model>] [--effort <effort>]',
+    `  runtime_inspect.mjs preflight --target-worker --exception <${WORKER_EXCEPTIONS.join('|')}> --reason <sentence> [--agent <agent>] [--provider <provider>] [--model <model>] [--effort <effort>]`,
   ].join('\n');
 }
 
@@ -1325,6 +1337,8 @@ function main(argv = process.argv.slice(2)) {
       cliOptions = {
         'target-bot': { type: 'string' },
         'target-worker': { type: 'boolean' },
+        exception: { type: 'string' },
+        reason: { type: 'string' },
         session: { type: 'string' },
         agent: { type: 'string' },
         provider: { type: 'string' },
@@ -1381,6 +1395,8 @@ function main(argv = process.argv.slice(2)) {
   const out = preflightDispatch({
     targetBot,
     targetWorker,
+    exception: parsed.values.exception,
+    reason: parsed.values.reason,
     session: parsed.values.session,
     agent: parsed.values.agent,
     provider: parsed.values.provider,

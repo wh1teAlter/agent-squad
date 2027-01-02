@@ -71,7 +71,8 @@
       "id": "web",
       "mode": "delivery",
       "when": "Web 研发小队（Web Team）协作",
-      "workflow": "workflows/web.md"
+      "workflow": "workflows/web.md",
+      "coreSkills": ["squad-orchestration", "knowledge-retrospective"]
     }
   ]
 }

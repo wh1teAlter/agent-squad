@@ -60,7 +60,7 @@
 }
 ```
 
-将声明加入本队 `squad.json` 的 `skills`，只把名称加入适用的 `profiles[].coreSkills`。新增附件时维护同一项 `publicFiles` 与引用。不得包含私人材料、符号链接或多余副本。附带脚本时说明用途、输入输出和权限，只在获准后执行。`orca: true` 表示可进入 Orca 同步选集，只有明确要求才设置。
+将声明加入本队 `squad.json` 的 `skills`，只把名称加入适用的 `profiles[].coreSkills`。新增附件时维护同一项 `publicFiles` 与引用。不得包含私人材料、符号链接或多余副本。附带脚本时说明用途、输入输出和权限，只在获准后执行。`orca: true` 表示可进入 Orca 同步选集。仅供固定 Bot 使用的适配附件另列 `orcaFiles`，不得让通用文件依赖这些附件。
 
 需要复用根清单中的 `scope: "shared"` 方法时，把名称列入本队 `sharedSkills`，再在适用岗位或场景引用。不直接读取别队目录，不把维护工具加入团队。按[构建验证](definitions.md)核对各端文件和范围。
 

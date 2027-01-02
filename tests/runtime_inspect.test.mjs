@@ -25,6 +25,7 @@ import {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = path.join(ROOT, 'skills/squad-orchestration/scripts/runtime_inspect.mjs');
+const workerRequest = { targetWorker: true, exception: 'user', reason: '用户明确指定通用 Worker。' };
 
 function uid() {
   return randomUUID();
@@ -781,6 +782,26 @@ function defaultAccounts(codexAcctId = uid()) {
 }
 
 describe('runtime_inspect preflight', () => {
+  it('requires a named Worker exception and a single-line reason before checking accounts', () => {
+    const config = { agent: 'antigravity', provider: 'agy-login', model: 'gemini-4-neon', effort: 'xhigh' };
+    const opts = { platform: 'darwin', env: {}, getAccountState: defaultAccounts };
+    const run = request => preflightDispatch({ ...config, ...request }, opts);
+    for (const exception of ['new-child', 'remote', 'parallel', 'no-eligible-role', 'user']) {
+      const result = run({ targetWorker: true, exception, reason: '  具体依据。  ' });
+      assert.equal(result.action, 'WORKER_START');
+      assert.deepEqual(result.target, { kind: 'worker', exception, reason: '具体依据。' });
+    }
+    for (const exception of [undefined, 'existing-worktree', 'review', 'independent', 'busy', 'fallback']) {
+      assert.throws(() => run({ ...workerRequest, exception }), /--exception/);
+    }
+    for (const reason of [undefined, '', '  ', 'unknown', '第一行\n第二行', 42]) {
+      assert.throws(() => run({ ...workerRequest, reason }), /--reason/);
+    }
+    for (const extra of [{ exception: 'user' }, { reason: 'test' }]) {
+      assert.throws(() => run({ targetBot: 'Reviewer', ...extra }), /require --target-worker/);
+    }
+  });
+
   it('requires a confirmed owner and settled turn, even with a recent updatedAt', t => {
     const fx = makePreflightFixture();
     t.after(fx.cleanup);
@@ -822,7 +843,7 @@ describe('runtime_inspect preflight', () => {
     t.after(fx.cleanup);
     const account = uid();
     const opts = { platform: 'darwin', supportDir: fx.root, env: {}, getAccountState: () => defaultAccounts(account) };
-    const run = provider => preflightDispatch({ targetWorker: true, agent: 'codex', model: 'model-x', effort: 'high', provider }, opts);
+    const run = provider => preflightDispatch({ ...workerRequest, agent: 'codex', model: 'model-x', effort: 'high', provider }, opts);
     for (const text of [
       '"model_provider" = "work"',
       "'model_provider' = 'work' # top level",
@@ -1112,7 +1133,7 @@ describe('runtime_inspect preflight', () => {
 
       const workerCodex = preflightDispatch(
         {
-          targetWorker: true,
+          ...workerRequest,
           agent: 'codex',
           provider: 'openai',
           model: 'gpt-6.3-astra',
@@ -1135,7 +1156,7 @@ describe('runtime_inspect preflight', () => {
       // Mismatch expected openai vs actual custom-gw -> BLOCK
       assert.throws(
         () => preflightDispatch(
-          { targetWorker: true, agent: 'codex', provider: 'openai', model: 'gpt-6.3-astra', effort: 'xhigh' },
+          { ...workerRequest, agent: 'codex', provider: 'openai', model: 'gpt-6.3-astra', effort: 'xhigh' },
           { platform: 'darwin', dbPath: fx.sessionDbPath, supportDir: fx.root, env: {}, getAccountState: () => accounts },
         ),
         (err) => err instanceof Block && /provider mismatch/.test(err.message),
@@ -1143,7 +1164,7 @@ describe('runtime_inspect preflight', () => {
 
       // Antigravity worker -> compound model, no --effort
       const workerAgy = preflightDispatch(
-        { targetWorker: true, agent: 'antigravity', provider: 'agy-login', model: 'gemini-4-neon', effort: 'xhigh' },
+        { ...workerRequest, agent: 'antigravity', provider: 'agy-login', model: 'gemini-4-neon', effort: 'xhigh' },
         { platform: 'darwin', dbPath: fx.sessionDbPath, supportDir: fx.root, env: {}, getAccountState: () => accounts },
       );
       assert.deepEqual(workerAgy.dispatch.workerStartArgs, [
@@ -1313,7 +1334,7 @@ describe('runtime_inspect preflight', () => {
       // O3: Antigravity explicit --model already ending with -<effort> must BLOCK to avoid double suffix
       assert.throws(
         () => preflightDispatch(
-          { targetWorker: true, agent: 'antigravity', provider: 'agy-login', model: 'gemini-4-neon-xhigh', effort: 'xhigh' },
+          { ...workerRequest, agent: 'antigravity', provider: 'agy-login', model: 'gemini-4-neon-xhigh', effort: 'xhigh' },
           baseOpts,
         ),
         (err) => err instanceof Block && /base model ID without -xhigh suffix/.test(err.message),
@@ -1326,6 +1347,14 @@ describe('runtime_inspect preflight', () => {
   it('CLI handles --help and invalid target flag combinations cleanly', () => {
     const helpOut = execFileSync(process.execPath, [SCRIPT, '--help'], { encoding: 'utf8' });
     assert.match(helpOut, /preflight --target-bot/);
+    assert.match(helpOut, /--target-worker --exception .* --reason/);
+    if (process.platform === 'darwin') {
+      const blocked = spawnSync(process.execPath, [SCRIPT, 'preflight', '--target-worker', '--exception', 'remote'],
+        { encoding: 'utf8', env: {} });
+      assert.equal(blocked.status, 1);
+      assert.match(blocked.stderr, /BLOCK: .*--reason/);
+      assert.equal(blocked.stdout, '');
+    }
     assert.throws(
       () => execFileSync(process.execPath, [SCRIPT, 'preflight'], { encoding: 'utf8', stdio: 'pipe' }),
       (err) => err.status === 2,
@@ -1788,13 +1817,13 @@ describe('runtime_inspect context telemetry', () => {
       assert.deepEqual(resHot.callerContext, expectedCallerCtx);
 
       // WORKER_START (inherited caller)
-      const resWorker = preflightDispatch({ targetWorker: true }, baseOpts);
+      const resWorker = preflightDispatch(workerRequest, baseOpts);
       assert.equal(resWorker.action, 'WORKER_START');
       assert.deepEqual(resWorker.callerContext, expectedCallerCtx);
 
       // WORKER_START (explicit all 4 fields without caller env -> safe unknown, never blocks)
       const resWorkerNoCaller = preflightDispatch(
-        { targetWorker: true, agent: 'antigravity', provider: 'agy-login', model: 'gemini-4-neon', effort: 'xhigh' },
+        { ...workerRequest, agent: 'antigravity', provider: 'agy-login', model: 'gemini-4-neon', effort: 'xhigh' },
         { ...baseOpts, env: {} },
       );
       assert.equal(resWorkerNoCaller.action, 'WORKER_START');

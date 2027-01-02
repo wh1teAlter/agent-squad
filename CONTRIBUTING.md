@@ -71,10 +71,10 @@ node scripts/build.mjs "${OUTPUT:?}/all-personal" --personal
 
 - **岗位**。`slug` 在队内唯一。新岗位默认生成 `squad-<队名>-<slug>`。文件和已公开的岗位标识用 `nativeName` 保留。协调器可选填 `callName` 作为 Codex 个人包与 Antigravity 的调用名，不改文件路径和 Orca 映射。客户端岗位名、场景 ID 和公开技能名各自需要全仓唯一。已接入 Orca 的队伍还要保持旧映射键 `slug` 互不冲突。
 - **入口**。名称使用小写英文、数字和单连字符。场景 ID 最长 58 个字符，建议带队名前缀。`personal`、`portable`、`maintenance`、`agent-squad-maintenance` 留给发布包。`specialists` 省略时选本队所有专岗，也可列出本队的部分岗位。不同场景共用同一安装目标时，内容必须一致。
-- **权限**。`plan` 只读。`delivery` 委派实施时，只有标明 `mayEdit: true` 的专岗可以申请修改明确授权的文件。额外实施职责写在本岗 `implementation.md`，同时声明 `implementation: true`。协调器直接办理短任务时仍受主会话的权限和用户授权限制。
+- **权限**。`plan` 只读。`delivery` 委派实施时，只有标明 `mayEdit: true` 的专岗可以申请修改明确授权的文件。额外实施职责写在本岗 `implementation.md`，同时声明 `implementation: true`。协调器直做仅限共用规则允许且获授权的极短任务。
 - `personal: false` 只从个人包排除该场景，项目包和通用文档仍保留。一个队的不同场景若要复用同名岗位且权限不同，须明确选择个人场景，不能按生成顺序覆盖。
 - **方法**。专用技能与附件放在队内 `skills/<名称>/`，在本队 `skills` 列出 `name` 和 `publicFiles`，需要随场景分发的加入 `coreSkills`。使用相对链接。不得引用其他小队的文件或建立软链。可参考 [Godot 清单](squads/godot/squad.json)。
-- **共享**。所有队使用根目录的 [COORDINATION.md](COORDINATION.md)。只有本队 `sharedSkills` 明确选择的根级共享技能才可引用。仅在需要 Orca 时添加 `orcaProfile` 和本队的 `hosts/orca.md`。修改共享规则、适配器或既有公共名称时，请单独说明受影响的团队及回退办法。
+- **共享**。所有队使用根目录的 [COORDINATION.md](COORDINATION.md)。只有本队 `sharedSkills` 明确选择的根级共享技能才可引用。仅在需要 Orca 时添加 `orcaProfile` 和本队的 `hosts/orca.md`。通用包只取 `publicFiles`。固定 Bot 另用 `orcaFiles`，适配说明从 `references/orca.md` 进入。通用正文不得链接宿主附件。修改共享规则、适配器或既有公共名称时，请单独说明受影响的团队及回退办法。
 
 岗位、实施补充、流程、共用规则和宿主说明会嵌入不同位置，不能在这些正文中引用本地文件链接。可用网页链接或文内锚点。将必需资料移入完整的技能目录，保持 `SKILL.md` 和附件之间的相对路径。提交技能脚本时写清用途、所需权限和风险。安装时核对包内文件，执行须另行授权。
 

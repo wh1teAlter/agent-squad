@@ -154,7 +154,7 @@ test('the personal game team includes all roles, without changing the read-only 
   }
   for (const f of kit.files) {
     const text = fs.readFileSync(path.join(dir, f.source), 'utf8');
-    assert.doesNotMatch(text, /squad-orchestration|母 Item/);
+    assert.doesNotMatch(text, /preflight|母 Item|worker-start/);
     if (f.target.includes('/agents/')) assert.match(text, /只评方案时不改文件、不运行工程或测试/);
   }
 });

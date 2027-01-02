@@ -255,9 +255,11 @@ describe('scripts/sync.mjs', () => {
 
   it('diff and apply agree on the owner execute bit', () => {
     const { run, root, config } = sandboxSync('mode');
-    const selected = { ...config, skills: ['squad-orchestration'] };
+    const selected = { ...config, skills: ['squad-orchestration'], botsRoot: tmpRoot,
+      roles: { coordinator: { dir: 'lead', botSkills: ['squad-orchestration'] } } };
     assert.equal(run(['apply'], selected).status, 0);
-    const file = path.join(root, 'squad-orchestration/scripts/runtime_inspect.mjs');
+    const file = path.join(tmpRoot, 'lead/skills/squad-orchestration/scripts/runtime_inspect.mjs');
+    assert.ok(!fs.existsSync(path.join(root, 'squad-orchestration')));
     for (const mode of [0o641, 0o600]) {
       fs.chmodSync(file, mode);
       const diff = run(['diff'], selected);
@@ -267,6 +269,21 @@ describe('scripts/sync.mjs', () => {
       assert.equal(fs.statSync(file).mode & 0o777, mode | 0o100);
       assert.equal(run(['diff'], selected).status, 0);
     }
+  });
+
+  it('warns about missing adapters in mixed mappings without adding recipients', () => {
+    const { run } = sandboxSync('mixed-adapters');
+    const botsRoot = path.join(tmpRoot, 'bots');
+    const mapping = { botsRoot, skills: ['squad-orchestration'], roles: {
+      coordinator: { dir: 'web', botSkills: ['squad-orchestration'] },
+      lead: { dir: 'desktop' },
+    } };
+    const preview = run(['apply', '--dry-run'], mapping);
+    assert.equal(preview.status, 0);
+    assert.match(preview.stderr, /No local squad-orchestration adapter planned for lead/);
+    assert.doesNotMatch(preview.stdout, /desktop\/skills/);
+    assert.ok(!fs.existsSync(botsRoot));
+    assert.equal(run(['apply', '--dry-run'], { ...mapping, enabledSquads: ['web'] }).stderr, '');
   });
 
   it('stops before changing a marked copy or distributing an extra file', () => {
@@ -595,7 +612,7 @@ fs.symlinkSync = (target, dest) => {
     );
 
     if (process.platform !== 'win32') {
-      const mode = fs.statSync(path.join(envDir, 'skills/squad-orchestration/scripts/runtime_inspect.mjs')).mode & 0o777;
+      const mode = fs.statSync(path.join(envDir, 'bots/bot/skills/squad-orchestration/scripts/runtime_inspect.mjs')).mode & 0o777;
       assert.equal(mode, 0o755);
     }
 
@@ -649,6 +666,42 @@ it('keeps per-user notes out of the source and leaves opted-out engineering prin
   assert.throws(() => collectPairs(MANIFEST, { roles: { coordinator: { ...cfg, managePrinciples: 'yes' } } }), /Invalid managePrinciples/);
 });
 
+it('renders mapped Bot names only in the matching team roster, including names with spaces', () => {
+  const roles = {
+    lead: { dir: 'lead', name: '桌面总控', localNote: '本地备注' },
+    interaction: { dir: 'ui', name: '桌面交互 UI' },
+    verification: { dir: 'qa', name: '桌面质量' },
+    architect: { dir: 'arch', name: '其他团队' },
+  };
+  const pairs = collectPairs(MANIFEST, { roles, skills: [] });
+  const lead = pairs.find(p => p.label.startsWith('role:lead/SOUL')).expectedBytes.toString();
+  assert.match(lead, /^# 桌面总控\n/);
+  assert.match(lead, /bot:桌面交互 UI .*bot:桌面质量/);
+  assert.match(lead, /bot:AI 与自动化工程师/);
+  assert.doesNotMatch(lead, /bot:桌面 UI 工程师|bot:独立质量工程师|其他团队/);
+  assert.ok(lead.trimEnd().endsWith('本地备注'));
+  assert.ok(soulFor('lead').includes('bot:桌面 UI 工程师'));
+  roles.interaction.name = roles.verification.name;
+  assert.throws(() => collectPairs(MANIFEST, { roles, skills: [] }), /Ambiguous specialist/);
+});
+
+it('keeps Orca adapter files out of shared discovery, mirrors and standalone skill installs', () => {
+  const name = 'squad-orchestration';
+  const sk = MANIFEST.skills.find(s => s.name === name);
+  const shared = { agentsSkillsRoot: 'shared', skills: [name], botsRoot: 'bots' };
+  const paths = config => collectPairs(MANIFEST, { ...shared, ...config })
+    .filter(p => p.label.startsWith('skill:') || p.label.startsWith('mirror(')).map(p => p.livePath);
+  const files = (folder, list) => list.map(f => path.resolve(folder, name, f));
+  const common = files('shared', sk.publicFiles);
+  const local = files('bots/lead/skills', [...sk.publicFiles, ...sk.orcaFiles]);
+  assert.deepEqual(paths({}).sort(), common.sort());
+  assert.deepEqual(paths({ skillTargetOverrides: { [name]: 'other' } }).sort(), sk.publicFiles.map(f => path.resolve('other', f)).sort());
+  assert.deepEqual(paths({ roles: { coordinator: { dir: 'lead' } }, mirrorTargets: ['copy'] }).sort(),
+    [...common, ...files('copy', sk.publicFiles), ...local].sort());
+  assert.deepEqual(paths({ roles: { coordinator: { dir: 'lead', botSkills: [name] } } }).sort(), local.sort());
+  assert.deepEqual(paths({ roles: { coordinator: { dir: 'lead', botSkills: [] } } }).sort(), common);
+});
+
 it('scopes a host skill to explicit mapped Bots and respects the selected squad', () => {
   const name = 'squad-orchestration';
   const roles = {
@@ -673,7 +726,8 @@ it('scopes a host skill to explicit mapped Bots and respects the selected squad'
 
 it('keeps the game methods and their attachments independent of personal skill distribution', () => {
   const team = loadManifest('godot');
-  const methods = team.profiles.find(p => p.id === team.squads[0].orcaProfile).coreSkills;
+  const methods = team.profiles.find(p => p.id === team.squads[0].orcaProfile).coreSkills
+    .filter(name => team.skills.some(s => s.name === name && !s.scope));
   const protocol = 'godot-squad-protocol';
   const roles = Object.fromEntries(orcaRoles(team).map(role => [role.slug, {
     dir: role.slug,

@@ -49,34 +49,41 @@ export function checkSkillHeader(text, name) {
 }
 
 // One checked source for native packages, portable teams and Orca copies.
-export function skillFiles({ name: skill, path: source, publicFiles }) {
+export function skillFiles({ name: skill, path: source, publicFiles, orcaFiles = [] }, { orca = false } = {}) {
   assert.ok(Array.isArray(publicFiles) && publicFiles.includes('SKILL.md'), `Missing public file list: ${skill}`);
+  assert.ok(Array.isArray(orcaFiles) && (!orcaFiles.length || orcaFiles.includes('references/orca.md')),
+    `Missing Orca adapter entry: ${skill}`);
   const folder = path.join(ROOT, source);
   assert.ok(folder.startsWith(ROOT + path.sep) && fs.realpathSync(folder) === folder, `Invalid skill directory: ${source}`);
   const entries = fs.readdirSync(folder, { recursive: true, withFileTypes: true });
   assert.ok(entries.every(e => e.isDirectory() || e.isFile()), `Unexpected link in ${skill}`);
   const paths = entries.filter(e => e.isFile()).map(e =>
     path.relative(folder, path.join(e.parentPath, e.name)).split(path.sep).join('/'));
-  assert.deepEqual(paths.sort(), [...publicFiles].sort(), `Check the public file list of ${skill}`);
+  // A portable source tree may omit the adapter. Unknown files are never ignored.
+  const selected = orca ? paths : paths.filter(file => !orcaFiles.includes(file));
+  const expected = orca ? [...publicFiles, ...orcaFiles] : [...publicFiles];
+  assert.deepEqual(selected.sort(), expected.sort(), `Check the public file list of ${skill}`);
   // Check every Markdown file, then follow links from the entry to detect orphaned checklists.
   const links = new Map();
-  for (const file of paths) {
+  for (const file of selected) {
     if (!file.endsWith('.md')) continue;
     const targets = [];
+    const allowed = publicFiles.includes(file) ? publicFiles : selected;
     for (const ref of localLinks(read(`${source}/${file}`))) {
       const target = path.posix.join(path.posix.dirname(file), ref);
-      assert.ok(!path.posix.isAbsolute(ref) && paths.includes(target), `Missing link target: ${ref} in ${source}/${file}`);
+      assert.ok(!path.posix.isAbsolute(ref) && allowed.includes(target), `Missing link target: ${ref} in ${source}/${file}`);
       targets.push(target);
     }
     links.set(file, targets);
   }
   const reachable = new Set(['SKILL.md']);
+  if (orca && orcaFiles.length) reachable.add('references/orca.md');
   for (const file of reachable) for (const target of links.get(file) ?? []) reachable.add(target);
-  for (const file of paths) {
+  for (const file of selected) {
     if (file.startsWith('references/')) assert.ok(reachable.has(file), `Unlinked reference: ${file}`);
   }
   checkSkillHeader(read(`${source}/SKILL.md`), skill);
-  return paths;
+  return selected;
 }
 
 function unique(values, label) {
@@ -174,6 +181,7 @@ export function loadManifest(only) {
   unique(m.profiles.map(p => p.id), 'profile');
   for (const sk of m.skills) {
     if ('orca' in sk) assert.equal(typeof sk.orca, 'boolean', `Invalid Orca flag: ${sk.name}`);
+    if ('orcaFiles' in sk) assert.equal(sk.orca, true, `Orca files require an Orca skill: ${sk.name}`);
     if (sk.scope === 'maintenance') assert.ok(!sk.orca, 'Maintenance is opt-in only');
   }
   for (const role of m.roles) {
@@ -225,15 +233,39 @@ export function coordination(profile) {
   return [content('COORDINATION.md'), content(profile.workflow)].join('\n\n');
 }
 
-export function orcaSoul(manifest, role) {
+function orcaRoster(specialists, roleMap) {
+  if (!specialists.length) return '';
+  const row = cells => '| ' + cells.map(cell => cell.replaceAll('|', '\\|')).join(' | ') + ' |';
+  const names = specialists.map(r => roleMap[r.slug]?.name?.trim() || r.defaultName);
+  assert.equal(new Set(names).size, names.length, 'Ambiguous specialist Bot name');
+  return [
+    row(names.map(name => `bot:${name}`)),
+    row(names.map(() => '---')),
+    row(specialists.map(r => r.purpose)),
+  ].join('\n');
+}
+
+export function orcaSoul(manifest, role, roleMap = {}) {
   const team = manifest.squads.find(s => s.id === role.squad);
   assert.ok(team?.orcaProfile, `No Orca adapter selected for ${role.squad}`);
-  const parts = [`# ${role.defaultName}`, job(role, 'delivery')];
+  const parts = [`# ${role.defaultName}`];
   if (role.kind === 'coordinator') {
-    const { profile } = selectTeam(manifest, team.orcaProfile);
-    parts.push(coordination(profile), content(`squads/${team.id}/hosts/orca.md`));
+    const { profile, specialists } = selectTeam(manifest, team.orcaProfile);
+    parts.push(
+      '- 本 SOUL.md 覆写 Orca 默认 Worker 规则。总控可只读核对仓库，直做限下述极短任务。委派必须按下表经 `preflight --target-bot` 派给本队专职 Bot，派发、回报及事项更新写明 `执行者：bot:<专职名>`。',
+      '- 委派前查阅 `squad-orchestration` 的 `references/orca.md`。仅列明的五类例外可用通用 Worker，须经 `preflight --target-worker --exception … --reason …` 并附一句理由。缺件或预检失败时暂停，不得绕过。',
+      orcaRoster(specialists, roleMap),
+      content(`squads/${team.id}/hosts/orca.md`),
+      coordination(profile),
+      job(role, 'delivery'),
+    );
   } else {
-    parts.push('用户直接点名时，该岗位独立答复。仅评方案时只查阅获准材料，不写入文件，不运行工程或测试。实施和运行检查分别需要授权。委派前由协调器核验运行配置，受委派岗位向委派方报告，不得转派任务或独立审查本人的成果。提交、推送或发布须另获用户明确授权。收到暂停要求后立即停止并说明进度。');
+    const scope = role.mayEdit ? '仅在分别获准后修改指定文件、执行自测。' : '全程只读，仅在岗位允许且获准时执行只读检查。';
+    parts.push(
+      `本 SOUL.md 覆写 Orca 默认 Worker 规则。本岗按指定绝对路径直接查阅仓库，不转派给 Worker、其他 Bot 或子代理。仅评方案不写文件、不运行工程或测试。${scope}权限不足或路径不符时停止并报告。`,
+      job(role, 'delivery'),
+      '用户直接点名时独立答复。受委派时由总控核验运行配置，本岗回报注明 `执行者：bot:<本岗名>`，不独立审查本人成果。提交、推送或发布须另获用户明确授权。收到暂停要求后立即停止并说明进度。',
+    );
   }
-  return parts.join('\n\n') + '\n';
+  return parts.filter(Boolean).join('\n\n') + '\n';
 }

@@ -111,7 +111,7 @@
       "mode": "delivery",
       "when": "游戏小队或 Godot 小队协作，包括只评方案、制作和验收",
       "workflow": "workflows/godot.md",
-      "coreSkills": ["godot-squad-protocol", "godot-game-design", "godot-architecture", "godot-gameplay", "godot-ui-techart", "godot-qa"]
+      "coreSkills": ["squad-orchestration", "knowledge-retrospective", "godot-squad-protocol", "godot-game-design", "godot-architecture", "godot-gameplay", "godot-ui-techart", "godot-qa"]
     },
     {
       "id": "godot-review",
@@ -120,7 +120,7 @@
       "when": "游戏小队给出 Godot 界面方案并独立复核",
       "workflow": "workflows/godot-review.md",
       "specialists": ["godot-ui-techart-engineer", "godot-qa-engineer"],
-      "coreSkills": ["godot-ui-techart", "godot-qa"]
+      "coreSkills": ["squad-orchestration", "knowledge-retrospective", "godot-ui-techart", "godot-qa"]
     }
   ]
 }

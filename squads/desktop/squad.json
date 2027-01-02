@@ -58,14 +58,16 @@
       "id": "desktop",
       "mode": "delivery",
       "when": "桌面研发小队（Desktop Squad）评估或实施桌面应用变更",
-      "workflow": "workflows/desktop.md"
+      "workflow": "workflows/desktop.md",
+      "coreSkills": ["squad-orchestration", "knowledge-retrospective"]
     },
     {
       "id": "desktop-review",
       "mode": "plan",
       "personal": false,
       "when": "桌面研发小队（Desktop Squad）只评审方案和验证方法",
-      "workflow": "workflows/desktop-review.md"
+      "workflow": "workflows/desktop-review.md",
+      "coreSkills": ["squad-orchestration", "knowledge-retrospective"]
     }
   ]
 }

@@ -60,12 +60,12 @@
 - 未声明 `mayEdit` 默认只读。需要实施的专岗在用户明确要求时设 `mayEdit: true`。仅 `delivery` 模式可生成编辑工具，实际写入权限取决于宿主和当次授权。没有默认命令授权。若另有一段只应交付阶段读取的工作要求，声明 `implementation: true` 并写同目录 `implementation.md`。
 - `profiles` 未设 `specialists` 时自动纳入该队全部专岗。显式名单只在用户要求纳入这一范围时改。只读场景不得因增加成员而取得实施权限。需要按条件派出新岗时再改对应工作流。
 - `personal: false` 只从个人包排除该场景，项目包和通用文档仍保留。一个队的不同场景若要复用同名岗位且权限不同，须明确选择个人场景，不能按生成顺序覆盖。
-- `recommendedSkills` 用于 Orca 预览的 `role.json`，不触发原生安装或加载。需要随团队分发的方法加入场景的 `coreSkills`，技能正文和附件用 `publicFiles` 列明。
+- `recommendedSkills` 用于 Orca 预览的 `role.json`，不触发原生安装或加载。需要随团队分发的方法加入场景的 `coreSkills`，通用正文和附件用 `publicFiles` 列明。仅固定 Bot 需要的文件另列 `orcaFiles`，由 `references/orca.md` 引用。两组路径不得重叠，通用文件不得依赖宿主专用附件。
 - 岗位、流程与宿主说明会在不同目录中重新组合，不保留指向本地文件的 Markdown 链接。把附件放进本队技能，并从技能内部相对引用。
 
 ## 新建或维护团队
 
-新建 `squads/<队名>/squad.json`。目录名为团队 ID，不在根清单重复登记。示例见源仓 `CONTRIBUTING.md`。填写 `name`、`coordinator`，在 `roles` 建立一名同队 `kind: "coordinator"` 的负责人和所需专岗。不要给负责人声明 `mayEdit`。主会话亲自办理短任务时，只能使用宿主原有权限。为每位成员写一份职责，再在 `profiles` 注册面向用户的入口。
+新建 `squads/<队名>/squad.json`。目录名为团队 ID，不在根清单重复登记。示例见源仓 `CONTRIBUTING.md`。填写 `name`、`coordinator`，在 `roles` 建立一名同队 `kind: "coordinator"` 的负责人和所需专岗。不要给负责人声明 `mayEdit`。直做条件只在共用协作规则中定义，不在岗位正文或宿主代码中另设门槛。为每位成员写一份职责，再在 `profiles` 注册面向用户的入口。
 
 ```json
 {

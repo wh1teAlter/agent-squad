@@ -29,7 +29,7 @@
    - 复用原对话（传 `--session`）要求 Bot 和会话的本地工作区明确且一致。最后一回合须已结束（`settled`），结束时间有效且不晚于当前时间。缺少这些依据、工作区不符或会话仍在运行时，协调器停止委派。不能用记录更新时间证明已停写。
    - Codex 还要核对本机最新回合日志。日志未结束、缺少关键记录或与会话记录矛盾时停止派发。确认回合结束后，4 项配置符合预期且空闲少于 2700 秒时返回 `HOT_RESUME`。过期或已结束的旧会话与目标配置不匹配时才选择新会话。
    - 新建 Bot 会话前，检查器读取 `profile-state.db` 的默认设置。配置一致时返回 `SEND_NEW`，否则返回 `EXPLICIT_LAUNCH` 及精确的 `orca agent launch` 参数。
-   - 启动 Worker 时返回 `WORKER_START` 及对应引擎的 `worker-start` 参数。
+   - 仅[通用 Worker 例外](orca.md)可指定 `--target-worker`。必须提供列明的 `--exception` 和单行 `--reason`，缺少或无效则 `BLOCK`。通过后返回 `WORKER_START`、`target.exception`、`target.reason` 和启动参数。协调器核实事实并在派发和进度中保留理由。预检不会启动任务或写入事项。
 2. **发送任务时**：协调器按 `preflight` 的结果发送任务，不附加探测消息、配置检查命令或读取本技能的要求。
 3. **验收前的复核**：
    - **高风险批次、所有独立审查与独立 QA**：接受结论前，由协调器按下文示例 3 传入四项配置和会话 ID，执行一次只读 `check`（Worker 优先核对 `worker-show --json --full` 的 `startOptions.launch.effective` 与 `startOptions.runtime`，Codex 需要确认 `model_provider` 时按示例 3 补做完整核对）。发现运行中配置发生非预期变化时，本次结论无效，协调器向用户报告。
@@ -44,9 +44,9 @@
 node '<skill_dir>/scripts/runtime_inspect.mjs' preflight \
   --target-bot '<Bot名>' [--session '<candidate_sid>'] [--effort high]
 
-# 2. 启动 Worker 前检查并生成参数
+# 2. 仅限已核实的例外，例中还须在启动时指定 --worktree new-child
 node '<skill_dir>/scripts/runtime_inspect.mjs' preflight \
-  --target-worker [--effort high]
+  --target-worker --exception new-child --reason '两个版本必须在新建的隔离工作树中分别验证。'
 
 # 3. 高风险批次 / 独立审查 / 独立 QA 签收前由协调器复核
 node '<skill_dir>/scripts/runtime_inspect.mjs' check \

@@ -177,7 +177,7 @@ function resolveSkillTargetDir(sk, mapping, skillsRoot) {
   return { dir: path.join(skillsRoot, sk.name), overridden: false };
 }
 
-export function collectPairs(manifest, mapping) {
+export function collectPairs(manifest, mapping, warn) {
   const activeSquads = resolveActiveSquads(manifest, mapping);
   const pairs = [];
   const skillsRoot = expand(mapping.agentsSkillsRoot ?? '~/.agents/skills');
@@ -190,17 +190,31 @@ export function collectPairs(manifest, mapping) {
     // Explicit Bot recipients keep a host-specific skill out of global discovery.
     const recipients = orcaRoles(manifest).filter(r => roleMap[r.slug]?.botSkills?.includes(sk.name));
     const { dir, overridden } = resolveSkillTargetDir(sk, mapping, skillsRoot);
-    const targets = recipients.length
-      ? recipients.filter(r => activeSquads.has(r.squad)).map(r => path.join(botsRoot, roleMap[r.slug].dir.trim(), 'skills', sk.name))
-      : [dir];
-
-    for (const rel of skillFiles(sk)) {
+    // Legacy shared installs still need a complete local adapter on each mapped lead.
+    // Never put the host-only files in a shared folder, override or mirror.
+    const local = sk.orcaFiles && !recipients.length
+      ? orcaRoles(manifest).filter(r => r.kind === 'coordinator' && roleMap[r.slug]
+        && roleMap[r.slug].botSkills === undefined && r.recommendedSkills?.includes(sk.name))
+      : recipients;
+    const botDirs = local.filter(r => activeSquads.has(r.squad))
+      .map(r => path.join(botsRoot, roleMap[r.slug].dir.trim(), 'skills', sk.name));
+    if (warn && sk.orcaFiles?.length) {
+      for (const role of orcaRoles(manifest)) {
+        if (!roleMap[role.slug] || !activeSquads.has(role.squad) || local.includes(role)) continue;
+        if (role.recommendedSkills?.includes(sk.name)) {
+          warn(`[WARN] No local ${sk.name} adapter planned for ${role.slug}. Check roles.${role.slug}.botSkills before dispatch.`);
+        }
+      }
+    }
+    for (const rel of skillFiles(sk, { orca: botDirs.length > 0 })) {
+      const shared = !recipients.length && sk.publicFiles.includes(rel);
+      const targets = shared ? [dir, ...botDirs] : botDirs;
       const src = path.join(ROOT, sk.path, rel);
       const data = read(`${sk.path}/${rel}`, null);
       const isExec = src.endsWith('.mjs');
       for (const target of targets) {
         pairs.push({
-          label: `skill:${sk.name}/${rel}` + (recipients.length ? ` -> ${path.relative(botsRoot, target)}` : ''),
+          label: `skill:${sk.name}/${rel}` + (target !== dir ? ` -> ${path.relative(botsRoot, target)}` : ''),
           repoPath: src,
           livePath: path.join(target, rel),
           expectedBytes: data,
@@ -208,7 +222,7 @@ export function collectPairs(manifest, mapping) {
           unrenderFn: null,
         });
       }
-      if (!recipients.length && !overridden) {
+      if (shared && !overridden) {
         for (const mroot of mirrorRoots) {
           const mirrorSkillDir = path.join(mroot, sk.name);
           if (path.resolve(mirrorSkillDir) === path.resolve(dir)) continue;
@@ -238,7 +252,7 @@ export function collectPairs(manifest, mapping) {
 
     const soulSrc = path.join(rdir, 'SOUL.md');
     const soulRendered = Buffer.from(
-      renderSoul(orcaSoul(manifest, role), defaultName, cfg),
+      renderSoul(orcaSoul(manifest, role, roleMap), defaultName, cfg),
       'utf8',
     );
     pairs.push({
@@ -584,7 +598,7 @@ function applyChanges(changes, backupDir) {
 }
 
 function cmdApply(manifest, mapping, dryRun) {
-  const pairs = collectPairs(manifest, mapping);
+  const pairs = collectPairs(manifest, mapping, console.warn);
   const links = checkSymlinks(manifest, mapping);
   const targets = new Set();
   const conflicts = [];

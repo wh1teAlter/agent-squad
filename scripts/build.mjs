@@ -99,10 +99,10 @@ function renderProfile(manifest, id, personal = false) {
     ? '各岗位只评方案时不改文件、不运行工程或测试。实施和运行检查分别需要明确授权。缺少执行权限时，报告注明引用的版本、结果来源和未直接验证的部分。禁止提交、发布或外发。'
     : `本次仅评方案。参与者可使用已授权的只读工具查阅${personal ? '本项目、岗位资料和所选技能的附件' : '本项目文件、岗位资料及所选技能的正文和附件'}，包括只读取本地文件的命令。禁止写入、运行工程或测试、安装依赖、联网或调用外部服务。用户的额外限制同样有效，缺少依据的事项标为未核实。`;
   const title = roleTitle(lead);
-  const direct = lead.callName ? `或点名「${lead.callName}」` : '';
-  const entry = `仅当用户明确要求「${profile.when}」${direct}，且当前为独立根会话时，才由 ${title} 协调。受委派的实例向委派方报告，不另行组队。
+  const direct = lead.callName ? `或指定「${lead.callName}」负责本次交付` : '';
+  const entry = `仅当用户明确要求「${profile.when}」${direct}，且当前为独立根会话时，才由 ${title} 协调。单岗咨询或受委派时不另行组队。
 ${roster ? `本场景的可选岗位为${roster}。` : '当前仅有负责人，不发起委派。'}
-协调器仅在确需委派时调用当前客户端的原生委派工具。岗位未加载时，协调器暂停该项委派，不得让通用代理代替指定岗位。
+已配置具名岗位时使用当前客户端的原生委派工具。岗位未加载时暂停该项委派，不得让通用代理代替指定岗位。
 ${limit}
 
 ${job(lead, profile.mode)}
@@ -189,8 +189,7 @@ export function buildPortable(destination, squadId) {
       `# ${team.name} · ${profile.id} · ${manifest.version}`,
       `本场景由 ${roleTitle(lead)} 负责，适用于「${profile.when}」。${plan ? '只做方案。禁止写入、运行工程或测试、联网和安装。' :
         '实施和测试分别需要授权。仅在指定范围工作，禁止提交、推送、发布和外发。'}`,
-      '根会话负责协调。受委派的实例仅执行指定岗位的任务并向委派方报告。岗位说明不授予工具权限，操作受宿主与项目规则限制。',
-      '委派前，协调器核实宿主是否支持指定岗位。无法委派时，协调器说明限制并提供交接材料。独立复核须有其他实例的实际结论，单会话自检不能代替独立复核。',
+      '负责人按实际能力分工。只有文档时提供步骤与验收条件，无法直接委派时提供交接材料。岗位说明不授予工具权限，单会话自检不能代替独立复核。',
       coordination(profile),
     ];
     const methods = [];
@@ -267,7 +266,7 @@ export function buildPersonal(destination, squadId) {
     if (personal === false) continue;
     const { bundle, sources: rendered, entry, lead } = renderProfile(manifest, id, true);
     const name = `squad-${id}`;
-    const direct = lead.callName && bundle.mode === 'delivery' ? `或指定 ${lead.callName} 在主会话直接处理短任务` : '';
+    const direct = lead.callName && bundle.mode === 'delivery' ? `或指定 ${lead.callName} 在主会话负责交付` : '';
     const description = `适用于用户明确请求「${bundle.when}」${direct}的情况。由 ${roleTitle(lead)}在根会话协调，单独咨询或已受委派时不组队。`;
     const text = `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n${entry}\n`;
     checkSkillHeader(text, name);

@@ -268,6 +268,7 @@ function checkOptionalRules() {
 function checkSkills(manifest) {
   for (const sk of manifest.skills) {
     skillFiles(sk);
+    if (sk.orcaFiles) skillFiles(sk, { orca: true });
     console.log(`[OK] skill ${sk.name}: frontmatter, public files and internal links verified`);
   }
 
@@ -312,7 +313,8 @@ function checkRoles(manifest) {
     const soulText = job(role, 'delivery');
     const epText = foundFiles.has('memory/engineering-principles.md')
       ? fs.readFileSync(path.join(rdir, 'memory/engineering-principles.md'), 'utf8') : '';
-    assert.doesNotMatch(soulText, /squad-orchestration|母 Item|worker-start/, `Host-only instructions in ${rdir}`);
+    assert.doesNotMatch(soulText + '\n' + epText, /母 Item|worker-start|orca bot |preflight --target-|MEMORY\.md/,
+      `Host-only instructions in ${rdir}`);
     const squad = manifest.squads.find(s => s.id === role.squad);
     if (!squad.orcaProfile) continue;
 

@@ -2,16 +2,17 @@
   "schemaVersion": 4,
   "name": "agent-squad",
   "version": "4.0.0",
-  "description": "Agent Squad team definitions and portable workflows, with optional Orca v2 compatibility.",
+  "description": "Portable team roles, collaboration rules and skills with optional host adapters.",
   "orcaMinVersion": "1.4.0",
   "defaultProfile": "godot-review",
   "skills": [
     {
       "name": "squad-orchestration",
-      "publicFiles": ["SKILL.md", "references/gates-and-safety.md", "references/roles-and-routing.md", "references/runtime-check.md", "scripts/runtime_inspect.mjs", "scripts/vendor/smol-toml.cjs"],
+      "publicFiles": ["SKILL.md", "references/gates-and-safety.md", "references/roles-and-routing.md"],
+      "orcaFiles": ["references/orca.md", "references/runtime-check.md", "scripts/runtime_inspect.mjs", "scripts/vendor/smol-toml.cjs"],
       "scope": "shared",
       "orca": true,
-      "description": "Orca 固定团队的协作流程，涵盖职责、运行配置核验、会话交接、独立审查与工作区保护。"
+      "description": "用于多岗位协作、分批交付、独立审查、测试验收和任务交接。根据任务范围、可用能力与授权选择执行方式。"
     },
     {
       "name": "knowledge-retrospective",

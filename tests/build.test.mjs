@@ -67,6 +67,36 @@ test('native roles, Orca preview and sync share complete duties, including role 
   }
 });
 
+test('Orca leads get their own routing table first and specialists never delegate', t => {
+  const dir = path.join(fresh(t), 'orca');
+  buildOrcaPreview(dir);
+  const m = loadManifest();
+  const soul = r => read(dir, `roles/${r.slug}/SOUL.md`);
+  for (const id of ['desktop', 'web', 'godot']) {
+    const { lead, specialists } = selectTeam(m, id);
+    const leadText = soul(lead);
+    const routing = leadText.split('- **职责**')[0];
+    assert.match(routing, /覆写 Orca 默认 Worker/);
+    assert.match(routing, /最多 2 个文件.*跨模块设计/);
+    assert.match(routing, /多批次.*你来修.*禁止拆小直做/);
+    assert.match(routing, /references\/orca\.md/);
+    assert.match(routing, /preflight --target-bot/);
+    assert.match(routing, /常规独立代码审查、测试和同版验收优先派/);
+    assert.match(routing, /执行者：bot:/);
+    const rows = routing.split('\n').filter(line => line.startsWith('| '));
+    assert.deepEqual(rows[0].split(' | ').map(cell => cell.replace(/^\| | \|$/g, '')),
+      specialists.map(s => 'bot:' + s.defaultName));
+    assert.ok(rows[2].includes(specialists.map(s => s.purpose).join(' | ')));
+    assert.doesNotMatch(leadText, /由未参与设计或实施的架构师独立审查/);
+    for (const role of specialists) {
+      const body = soul(role);
+      assert.match(body, /不转派给 Worker、其他 Bot 或子代理/);
+      assert.match(body, role.mayEdit ? /修改指定文件、执行自测/ : /全程只读/);
+      assert.doesNotMatch(body, /preflight --target-bot|--target-worker/);
+    }
+  }
+});
+
 test('bundle is repeatable, neutral on disk, and selects shared paths only once', t => {
   const tmp = fresh(t);
   const first = path.join(tmp, 'first');
@@ -274,6 +304,28 @@ test('missing or extra skill files stop packaging before output is created', asy
   assert.ok(!fs.existsSync(output));
 });
 
+test('public methods work without Orca and cannot link to private attachments', async t => {
+  const dir = fresh(t);
+  const copy = path.join(dir, 'source');
+  for (const file of ['scripts', 'squad.manifest.json', 'skills', 'squads/web', 'COORDINATION.md', 'PROJECT.md']) {
+    fs.cpSync(path.join(root, file), path.join(copy, file), { recursive: true });
+  }
+  const defs = await import(pathToFileURL(path.join(copy, 'scripts/definitions.mjs')));
+  const sk = defs.loadManifest().skills.find(s => s.name === 'squad-orchestration');
+  const entry = path.join(copy, sk.path, 'SKILL.md');
+  const src = fs.readFileSync(entry);
+  fs.appendFileSync(entry, '\n[host](references/orca.md)\n');
+  for (const orca of [true, false]) {
+    assert.throws(() => defs.skillFiles(sk, { orca }), /Missing link target/);
+  }
+  fs.writeFileSync(entry, src);
+  for (const file of sk.orcaFiles) fs.unlinkSync(path.join(copy, sk.path, file));
+  const fixture = await import(pathToFileURL(path.join(copy, 'scripts/build.mjs')));
+  fixture.buildPortable(path.join(dir, 'portable'));
+  fixture.build(path.join(dir, 'web'), 'web');
+  assert.throws(() => defs.skillFiles(sk, { orca: true }), /public file list/);
+});
+
 test('embedded jobs and workflows cannot keep source-relative paths, even to an existing file', async t => {
   const tmp = fresh(t);
   const copy = path.join(tmp, 'source');
@@ -410,11 +462,13 @@ test('a scoped build ignores broken siblings and rejects cross-squad paths and l
   }
   const script = path.join(copy, 'scripts/build.mjs');
   const fixture = await import(pathToFileURL(script));
-  const expected = fixture.buildPersonal(path.join(tmp, 'both')).files.filter(f => f.profiles.includes('web'));
+  const combined = fixture.buildPersonal(path.join(tmp, 'both')).files;
+  const expected = combined.filter(f => f.profiles.includes('web')).map(f => ({ ...f, profiles: ['web'] }));
+  const byPath = (a, b) => a.target.localeCompare(b.target);
   fs.writeFileSync(path.join(copy, 'squads/godot/squad.json'), '{');
   const output = path.join(tmp, 'only');
   execFileSync(process.execPath, [script, output, '--personal', '--squad', 'web']);
-  assert.deepEqual(JSON.parse(read(output, 'bundle.json')).files, expected);
+  assert.deepEqual(JSON.parse(read(output, 'bundle.json')).files.sort(byPath), expected.sort(byPath));
   fixture.buildPortable(path.join(tmp, 'docs'), 'web');
   assert.deepEqual(fs.readdirSync(path.join(tmp, 'docs/teams')), ['web.md']);
   assert.equal(fixture.build(path.join(tmp, 'project'), 'web', 'web').profile, 'web');
@@ -543,7 +597,7 @@ test('portable teams preserve duties and constraints without native configuratio
     assert.ok(read(output, 'IMPORT.md').includes(file));
     const text = read(output, file);
     assert.match(text, /单会话自检不能代替独立复核/);
-    assert.doesNotMatch(text, /squad-orchestration|Worker|母 Item|\.codex|\.claude|\.gemini/);
+    assert.doesNotMatch(text, /preflight|Worker|母 Item|\.codex|\.claude|\.gemini/);
     assert.ok(text.includes(read(root, profile.workflow).trim()));
     const { lead, specialists } = selectTeam(m, profile.id);
     for (const role of [lead, ...specialists]) {
